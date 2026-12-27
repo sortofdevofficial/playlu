@@ -1,8 +1,9 @@
 // Playlu 3D visuals:
 // - a slow rotating point cloud behind the page (#fx)
+// - a soft fluid trail + bursts that follow the pointer (#fl)
+// - a draggable, wobbling logo with a fluid pop on click
 // - pointer tilt on cards and the home art
-// - the interactive user network in the Users tab: profile icons only (#net)
-// Click a profile icon in the network to open that player's profile card.
+// - the interactive user network in the Users tab: one glowing dot + profile icon per user (#net)
 (function () {
   var API = "https://data.wisp.uno";
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36,7 +37,6 @@
       c.style.width = innerWidth + "px";
       c.style.height = innerHeight + "px";
     };
-    // Few, large, well-spaced dots on a sphere.
     var make = function () {
       pts = [];
       var n = innerWidth < 700 ? 22 : 38, i;
@@ -70,7 +70,6 @@
         var d = Math.max(0, Math.min(1, (1.6 - z2) / 3.2));
         proj.push({ x: px, y: py, d: d });
       }
-      // faint links between a few near dots
       x.lineWidth = DPR * 0.5;
       for (i = 0; i < proj.length; i++) {
         var a = proj[i];
@@ -82,7 +81,6 @@
           }
         }
       }
-      // glowing dots
       for (i = 0; i < proj.length; i++) {
         var o = proj[i], rad = pts[i].r * DPR * (0.55 + o.d);
         var g = x.createRadialGradient(o.x, o.y, 0, o.x, o.y, rad * 4.5);
@@ -97,10 +95,131 @@
     addEventListener("resize", function () { size(); make(); });
   }
 
+  /* ---------- fluid trail + bursts (ASMR layer) ---------- */
+  var fl = document.getElementById("fl");
+  var FDPR = 1, FW = 0, FH = 0, fctx = fl ? fl.getContext("2d") : null;
+  var blobs = [], bursts = [], lastDrop = 0, hueI = 0;
+  var HUES = [[120, 190, 255], [150, 120, 255], [90, 230, 230], [255, 150, 220], [255, 210, 130]];
+  function sizeFluid() {
+    if (!fl || !fctx) return;
+    FDPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    FW = Math.floor(innerWidth * FDPR);
+    FH = Math.floor(innerHeight * FDPR);
+    fl.width = FW; fl.height = FH;
+    fl.style.width = innerWidth + "px";
+    fl.style.height = innerHeight + "px";
+  }
+  function drop(px, py, strength) {
+    if (!fctx || reduce) return;
+    var col = HUES[hueI++ % HUES.length];
+    blobs.push({
+      x: px, y: py, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5,
+      r: 14 + Math.random() * 26 + (strength || 0) * 22,
+      life: 1, col: col, spin: (Math.random() - 0.5) * 0.04
+    });
+    if (blobs.length > 90) blobs.shift();
+  }
+  function burst(px, py, n) {
+    if (!fctx || reduce) return;
+    var col = HUES[hueI++ % HUES.length];
+    for (var i = 0; i < (n || 10); i++) {
+      var a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 2.4;
+      bursts.push({ x: px, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 7, life: 1, col: col });
+    }
+  }
+  function drawFluid() {
+    requestAnimationFrame(drawFluid);
+    if (!fl || !fctx || document.hidden || document.body.classList.contains("play")) return;
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.clearRect(0, 0, FW, FH);
+    if (!blobs.length && !bursts.length) return;
+    fctx.globalCompositeOperation = "lighter";
+    var i, b, px, py, rad, g;
+    for (i = blobs.length - 1; i >= 0; i--) {
+      b = blobs[i];
+      b.x += b.vx; b.y += b.vy;
+      b.vx *= 0.96; b.vy *= 0.96;
+      b.life -= 0.012;
+      if (b.life <= 0) { blobs.splice(i, 1); continue; }
+      px = b.x * FDPR; py = b.y * FDPR; rad = b.r * FDPR * (0.6 + (1 - b.life) * 0.8);
+      g = fctx.createRadialGradient(px, py, 0, px, py, rad * 2.2);
+      g.addColorStop(0, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + "," + (0.20 * b.life).toFixed(3) + ")");
+      g.addColorStop(0.45, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + "," + (0.08 * b.life).toFixed(3) + ")");
+      g.addColorStop(1, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + ",0)");
+      fctx.fillStyle = g;
+      fctx.beginPath(); fctx.arc(px, py, rad * 2.2, 0, Math.PI * 2); fctx.fill();
+    }
+    for (i = bursts.length - 1; i >= 0; i--) {
+      b = bursts[i];
+      b.x += b.vx; b.y += b.vy;
+      b.vx *= 0.93; b.vy *= 0.93; b.vy += 0.012;
+      b.life -= 0.018;
+      if (b.life <= 0) { bursts.splice(i, 1); continue; }
+      px = b.x * FDPR; py = b.y * FDPR; rad = b.r * FDPR * b.life;
+      g = fctx.createRadialGradient(px, py, 0, px, py, rad * 3);
+      g.addColorStop(0, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + "," + (0.55 * b.life).toFixed(3) + ")");
+      g.addColorStop(1, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + ",0)");
+      fctx.fillStyle = g;
+      fctx.beginPath(); fctx.arc(px, py, rad * 3, 0, Math.PI * 2); fctx.fill();
+    }
+    fctx.globalCompositeOperation = "source-over";
+  }
+  if (fl) { sizeFluid(); drawFluid(); addEventListener("resize", sizeFluid); }
+
+  /* ---------- interactive logo: tilt, drag, fluid pop ---------- */
+  var brand = document.querySelector(".brand");
+  if (brand) {
+    var bIm = brand.querySelector("img");
+    var bDrag = false, bX = 0, bY = 0, bRx = 0, bRy = 0, bPx = 0, bPy = 0, bRaf = 0;
+    function bApply() {
+      if (!bIm) return;
+      bIm.style.transform = "perspective(600px) rotateX(" + (-bPy).toFixed(2) + "deg) rotateY(" + bPx.toFixed(2) + "deg) translateZ(" + (bDrag ? 10 : 0) + "px) scale(" + (bDrag ? 1.12 : 1) + ")";
+    }
+    brand.addEventListener("pointermove", function (e) {
+      if (reduce) return;
+      var r = brand.getBoundingClientRect();
+      bPx = ((e.clientX - r.left) / r.width - 0.5) * 34 + (bDrag ? bRx : 0);
+      bPy = ((e.clientY - r.top) / r.height - 0.5) * 34 + (bDrag ? bRy : 0);
+      if (!bDrag && Math.random() < 0.16) drop(e.clientX, e.clientY, 0);
+      bApply();
+    });
+    brand.addEventListener("pointerleave", function () {
+      if (bDrag) return;
+      bPx = bPy = 0; bApply();
+    });
+    brand.addEventListener("pointerdown", function (e) {
+      bDrag = true; bX = e.clientX; bY = e.clientY; bRx = 0; bRy = 0;
+      brand.setPointerCapture && brand.setPointerCapture(e.pointerId);
+      drop(e.clientX, e.clientY, 0.4);
+    });
+    brand.addEventListener("pointerup", function (e) {
+      if (!bDrag) return;
+      bDrag = false;
+      var moved = Math.abs(e.clientX - bX) + Math.abs(e.clientY - bY);
+      if (moved < 8) { burst(e.clientX, e.clientY, 16); if (bIm) { bIm.style.transition = "transform .45s cubic-bezier(.2,1.6,.4,1)"; bPx = 0; bPy = 0; bApply(); setTimeout(function () { if (bIm) bIm.style.transition = ""; }, 460); } }
+      else { bRx = bRy = 0; bPx = bPy = 0; bApply(); }
+    });
+    brand.addEventListener("pointercancel", function () { bDrag = false; bPx = bPy = 0; bApply(); });
+  }
+
+  /* ---------- pointer tracking, fluid trail, click bursts ---------- */
+  addEventListener("pointermove", function (e) {
+    lastX = e.clientX; lastY = e.clientY;
+    tx = e.clientX / innerWidth - 0.5;
+    ty = e.clientY / innerHeight - 0.5;
+    var now = performance.now();
+    if (now - lastDrop > 42) { lastDrop = now; drop(e.clientX + (Math.random() - 0.5) * 10, e.clientY + (Math.random() - 0.5) * 10, 0); }
+  }, { passive: true });
+  addEventListener("pointerdown", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".brand,.floor")) return;
+    burst(e.clientX, e.clientY, 8);
+  }, { passive: true });
+
   /* ---------- interactive user network (Users tab) ---------- */
   var net = document.getElementById("net"), nc = document.getElementById("netc"), host = document.getElementById("netav");
   var netUsers = [], netNodes = [], netPts = [], nw = 0, nh = 0, ndpr = 1, nt = 0;
   var netCtx = nc ? nc.getContext("2d") : null, netBuilt = false;
+  var netHx = -1, netHy = -1, netHot = 0;
 
   function sizeNet() {
     if (!net || !nc) return;
@@ -112,29 +231,20 @@
   function buildNet() {
     if (!net || !nc) return;
     sizeNet();
-    var count = Math.round(Math.max(24, Math.min(58, netUsers.length * 4 + 18)));
-    if (nw < 620) count = Math.min(count, 34);
-    netPts = [];
-    var i;
-    for (i = 0; i < count; i++) {
-      var y0 = 1 - (i + 0.5) / count * 2;
+    // One dot for each user. 1 user = 1 dot, 2 users = 2 dots, and so on.
+    netPts = netNodes.map(function (n, k) {
+      var count = Math.max(1, netNodes.length);
+      var y0 = 1 - (k + 0.5) / count * 2;
       var r0 = Math.sqrt(Math.max(0, 1 - y0 * y0));
-      var a0 = i * 2.399963 + 0.7;
-      netPts.push({ x: Math.cos(a0) * r0, y: y0, z: Math.sin(a0) * r0, r: 1.2 + Math.random() * 1.3 });
-    }
-    // Spread each profile icon over an evenly spaced dot.
-    var used = {}, m = netNodes.length;
-    netNodes.forEach(function (n, k) {
-      var idx = Math.min(netPts.length - 1, Math.floor((k + 0.5) * netPts.length / Math.max(1, m)));
-      var guard = 0;
-      while (used[idx] && guard++ < netPts.length) idx = (idx + 1) % netPts.length;
-      used[idx] = 1;
-      n.idx = idx;
+      var a0 = k * 2.399963 + 0.7;
+      return { u: n.u, x: Math.cos(a0) * r0, y: y0, z: Math.sin(a0) * r0, r: 2.1 + Math.random() * 0.8, idx: k };
     });
+    if (netNodes.length === 1) netPts[0] = { u: netNodes[0].u, x: 0, y: 0, z: 0, r: 2.6, idx: 0 };
+    netNodes.forEach(function (n, k) { n.idx = k; });
     netBuilt = true;
   }
   function setUsers(us) {
-    netUsers = (us || []).slice(0, 60);
+    netUsers = (us || []).slice();
     var cnt = document.getElementById("userCount");
     if (cnt) cnt.innerHTML = "Users signed up: <b>" + netUsers.length + "</b>";
     if (!net || !host) return;
@@ -150,6 +260,7 @@
       im.src = avSrc(u.p);
       el.appendChild(im);
       el.onclick = function () {
+        burst(Number(el.dataset.sx) || 0, Number(el.dataset.sy) || 0, 10);
         window.dispatchEvent(new CustomEvent("fxuser", { detail: u.i }));
       };
       el.onpointerenter = function (e) { tipShow(e.clientX, e.clientY, (u.u || "Player #" + u.i) + " - view profile"); };
@@ -159,7 +270,10 @@
       return { u: u, el: el, idx: 0 };
     });
     var none = document.getElementById("netNone");
-    if (none) none.hidden = netUsers.length > 0;
+    if (none) {
+      none.hidden = netUsers.length > 0;
+      none.textContent = netUsers.length ? "" : "No users signed up yet.";
+    }
     buildNet();
   }
   function refresh() {
@@ -177,89 +291,94 @@
     if (rect.width < 2) return;
     if (!netBuilt || Math.abs(rect.width - nw) > 1 || Math.abs(rect.height - nh) > 1) buildNet();
     nt += reduce ? 0 : 0.0022;
+    netHot += ((netHx >= 0 ? 1 : 0) - netHot) * 0.08;
     var cx = netCtx, i, j, q;
     cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.clearRect(0, 0, nc.width, nc.height);
     cx.setTransform(ndpr, 0, 0, ndpr, 0, 0);
     var cy = Math.cos(nt + mx * 0.9), sy = Math.sin(nt + mx * 0.9);
     var cp = Math.cos(my * 0.7), sp = Math.sin(my * 0.7);
-    var f = Math.min(nw, nh) * 0.62, dist = 3.0, proj = [];
+    var f = Math.min(nw, nh) * (netPts.length <= 1 ? 0.30 : 0.60), dist = 3.0, proj = [];
     for (i = 0; i < netPts.length; i++) {
       var p = netPts[i];
       var x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy;
       var y1 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp;
       var kk = f / (dist + z2);
       var d = Math.max(0, Math.min(1, (1.6 - z2) / 3.2));
-      proj.push({ x: nw / 2 + x1 * kk, y: nh / 2 + y1 * kk, d: d });
-    }
-    // soft links between dots
-    var lim = Math.min(nw, nh) * 0.26;
-    cx.lineWidth = 0.7;
-    for (i = 0; i < proj.length; i++) {
-      var pa = proj[i];
-      for (j = i + 1; j < Math.min(proj.length, i + 4); j++) {
-        var pb = proj[j], dx = pa.x - pb.x, dy = pa.y - pb.y, d2 = dx * dx + dy * dy;
-        if (d2 < lim * lim) {
-          cx.strokeStyle = "rgba(90,174,255," + (0.11 * (pa.d + pb.d)).toFixed(3) + ")";
-          cx.beginPath(); cx.moveTo(pa.x, pa.y); cx.lineTo(pb.x, pb.y); cx.stroke();
-        }
+      var px = nw / 2 + x1 * kk, py = nh / 2 + y1 * kk;
+      // pointer push: icons near the pointer move away a little
+      if (netHx >= 0) {
+        var dxp = px - netHx, dyp = py - netHy, dp = Math.sqrt(dxp * dxp + dyp * dyp), R = Math.min(nw, nh) * 0.28;
+        if (dp < R && dp > 0.01) { var push = (1 - dp / R) * 34 * netHot; px += dxp / dp * push; py += dyp / dp * push; }
       }
+      proj.push({ x: px, y: py, d: d });
     }
-    // stronger links between profile icons (the network)
-    var alim = Math.min(nw, nh) * 0.42;
+    // glow links between the users
+    var alim = Math.min(nw, nh) * 0.55;
     for (i = 0; i < netNodes.length; i++) {
-      var na = netNodes[i], qa = proj[na.idx];
+      var qa = proj[i];
       if (!qa) continue;
       for (q = i + 1; q < netNodes.length; q++) {
-        var nb = netNodes[q], qb = proj[nb.idx];
+        var qb = proj[q];
         if (!qb) continue;
         var ax = qa.x - qb.x, ay = qa.y - qb.y, ad = ax * ax + ay * ay;
         if (ad < alim * alim) {
-          var al = (0.32 * (qa.d + qb.d)).toFixed(3);
+          var al = (0.36 * (qa.d + qb.d)).toFixed(3);
           var lg = cx.createLinearGradient(qa.x, qa.y, qb.x, qb.y);
           lg.addColorStop(0, "rgba(150,205,255," + al + ")");
-          lg.addColorStop(1, "rgba(90,174,255," + al + ")");
+          lg.addColorStop(1, "rgba(120,140,255," + al + ")");
           cx.strokeStyle = lg;
-          cx.lineWidth = 1.1;
+          cx.lineWidth = 1.2;
           cx.beginPath(); cx.moveTo(qa.x, qa.y); cx.lineTo(qb.x, qb.y); cx.stroke();
         }
       }
     }
-    // glowing dots
+    // one glowing dot per user (under its icon)
     for (i = 0; i < proj.length; i++) {
-      var o = proj[i], rad = netPts[i].r * (0.55 + o.d);
-      var g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rad * 4.5);
-      g.addColorStop(0, "rgba(210,235,255," + (0.9 * o.d).toFixed(3) + ")");
-      g.addColorStop(0.35, "rgba(90,174,255," + (0.4 * o.d).toFixed(3) + ")");
+      var o = proj[i], rad = netPts[i].r * (0.6 + o.d);
+      var g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rad * 7);
+      g.addColorStop(0, "rgba(220,240,255," + (0.95 * o.d).toFixed(3) + ")");
+      g.addColorStop(0.3, "rgba(90,174,255," + (0.5 * o.d).toFixed(3) + ")");
       g.addColorStop(1, "rgba(90,174,255,0)");
       cx.fillStyle = g;
-      cx.beginPath(); cx.arc(o.x, o.y, rad * 4.5, 0, Math.PI * 2); cx.fill();
+      cx.beginPath(); cx.arc(o.x, o.y, rad * 7, 0, Math.PI * 2); cx.fill();
     }
     // icon rings with a slow pulse
     for (i = 0; i < netNodes.length; i++) {
-      var nd = netNodes[i], po = proj[nd.idx];
+      var po = proj[i];
       if (!po) continue;
-      var ring = 25 * (0.55 + 0.55 * po.d);
+      var ring = (netNodes.length === 1 ? 48 : 27) * (0.55 + 0.55 * po.d);
       cx.strokeStyle = "rgba(150,205,255," + (0.2 + 0.55 * po.d).toFixed(3) + ")";
-      cx.lineWidth = 1.6;
+      cx.lineWidth = 1.7;
       cx.beginPath(); cx.arc(po.x, po.y, ring, 0, Math.PI * 2); cx.stroke();
       var pulse = ((nt * 3 + i * 0.37) % 1);
-      cx.strokeStyle = "rgba(150,205,255," + (0.35 * (1 - pulse) * po.d).toFixed(3) + ")";
-      cx.lineWidth = 1.2;
-      cx.beginPath(); cx.arc(po.x, po.y, ring + pulse * 12, 0, Math.PI * 2); cx.stroke();
+      cx.strokeStyle = "rgba(150,205,255," + (0.4 * (1 - pulse) * po.d).toFixed(3) + ")";
+      cx.lineWidth = 1.3;
+      cx.beginPath(); cx.arc(po.x, po.y, ring + pulse * 16, 0, Math.PI * 2); cx.stroke();
     }
     // profile icons sit on their dots
     for (i = 0; i < netNodes.length; i++) {
-      var n2 = netNodes[i], at = proj[n2.idx];
+      var n2 = netNodes[i], at = proj[i];
       if (!at) { n2.el.style.display = "none"; continue; }
       n2.el.style.display = "";
-      var sc = 0.6 + 0.52 * at.d;
+      var sc = (0.55 + 0.55 * at.d) * (netNodes.length === 1 ? 1.55 : 1);
+      n2.el.dataset.sx = rect.left + at.x; n2.el.dataset.sy = rect.top + at.y;
       n2.el.style.transform = "translate(-50%,-50%) translate(" + at.x.toFixed(1) + "px," + at.y.toFixed(1) + "px) scale(" + sc.toFixed(3) + ")";
-      n2.el.style.opacity = (0.35 + 0.65 * at.d).toFixed(2);
+      n2.el.style.opacity = (0.38 + 0.62 * at.d).toFixed(2);
       n2.el.style.zIndex = String(Math.round(at.d * 100));
     }
   }
   if (net) {
+    net.addEventListener("pointermove", function (e) {
+      var r = net.getBoundingClientRect();
+      netHx = e.clientX - r.left; netHy = e.clientY - r.top;
+    });
+    net.addEventListener("pointerleave", function () { netHx = netHy = -1; });
+    net.addEventListener("pointerdown", function (e) {
+      var r = net.getBoundingClientRect();
+      burst(e.clientX, e.clientY, 12);
+      if (e.target === net || e.target === nc) drop(r.left + nw / 2, r.top + nh / 2, 0.6);
+    });
     refresh();
     drawNet();
   }
@@ -283,6 +402,6 @@
     var r = el.getBoundingClientRect();
     var px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
     el.style.transform = "perspective(900px) rotateX(" + (-py * 9).toFixed(2) + "deg) rotateY(" + (px * 11).toFixed(2) + "deg) translateZ(8px)";
-  });
+  }, { passive: true });
   addEventListener("pointerleave", function () { reset(cur); cur = null; });
 })();

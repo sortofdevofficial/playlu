@@ -6,7 +6,6 @@
 //   game1(u=user id, p=total Bonkly playtime, s=best time, j=first time in Bonkly, l=last time in Bonkly,
 //         k1=kills with character 1 (Calcium), p1=playtime with character 1)
 //   dev(i=row, id=user id, d=device, ip=ip address, t=time)  -> signed-in devices
-//   logins(i=row, u=user id, ev='in'/'out', d=device, ip=ip address, t=time)  -> full login/logout history
 //   pending(e=email, h=password hash, c=code, x=expires, s=sent, n=tries)
 // Gmail addresses are saved without "@gmail.com" and get it back in code when read.
 // There are no login tokens and no server secret. A device is known by its IP address:
@@ -43,14 +42,6 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS dev (
     i INTEGER PRIMARY KEY AUTOINCREMENT,
     id INTEGER NOT NULL,
-    d TEXT NOT NULL DEFAULT '',
-    ip TEXT NOT NULL DEFAULT '',
-    t INTEGER NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS logins (
-    i INTEGER PRIMARY KEY AUTOINCREMENT,
-    u INTEGER NOT NULL,
-    ev TEXT NOT NULL DEFAULT '',
     d TEXT NOT NULL DEFAULT '',
     ip TEXT NOT NULL DEFAULT '',
     t INTEGER NOT NULL
@@ -164,10 +155,6 @@ const devUser = (req, uid) => {
 const addDev = (uid, req, extra = {}) => {
   run("INSERT INTO dev(id, d, ip, t) VALUES(?,?,?,?)", uid, extra.d || devName(req.headers["user-agent"] || ""), clientIp(req), extra.t || now());
 };
-// Every real login and logout adds one row to the full history (no limit).
-const addLog = (uid, req, ev, t) => {
-  run("INSERT INTO logins(u, ev, d, ip, t) VALUES(?,?,?,?,?)", uid, ev, devName(req.headers["user-agent"] || ""), clientIp(req), t || now());
-};
 
 db.exec(SCHEMA);
 
@@ -240,7 +227,6 @@ app.post("/api/verify", (req, res) => {
   const id = Number(info.lastInsertRowid);
   run("DELETE FROM pending WHERE e = ?", e);
   addDev(id, req, { t });
-  addLog(id, req, "in", t);
   console.log("verify ok:", decE(e), "id", id);
   res.json(pack(userById(id), 0));
 });
@@ -253,41 +239,32 @@ app.post("/api/login", (req, res) => {
   if (!salt || !hex || !same(hash(p, salt), hex)) return res.status(401).json({ error: "wrong email or password" });
   const t = now(), prev = touch(r, t);
   addDev(r.i, req, { t });
-  addLog(r.i, req, "in", t);
   res.json(pack(userById(r.i), prev));
 });
 
 // Sign out: remove this IP from this user's device rows so the next load does not sign in again.
-// A logout is saved in the history only if a device was really signed in.
 app.post("/api/logout", (req, res) => {
-  const ip = clientIp(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0, t = now();
+  const ip = clientIp(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0;
   if (ip) {
-    const rows = id > 0
-      ? qa("SELECT DISTINCT id FROM dev WHERE id = ? AND ip = ?", id, ip)
-      : qa("SELECT DISTINCT id FROM dev WHERE ip = ?", ip);
     if (id > 0) run("DELETE FROM dev WHERE id = ? AND ip = ?", id, ip);
     else run("DELETE FROM dev WHERE ip = ?", ip);
-    for (const x of rows) if (userById(x.id)) addLog(x.id, req, "out", t);
   }
   res.json({ ok: 1 });
 });
 
-// Page load: if this IP is saved for a user, sign the device in. It only reads; it never writes history.
+// Page load: if this IP is saved for a user, sign the device in.
+// The old last-seen time (l) is returned as pl so the page can say how long the player was away.
 app.post("/api/device", (req, res) => {
   const ip = clientIp(req);
   if (!ip) return res.json(null);
   const want = Number(req.body?.id) || 0;
   const d = want > 0
     ? q1("SELECT i, id, t FROM dev WHERE id = ? AND ip = ? ORDER BY t DESC, i DESC LIMIT 1", want, ip)
-    : q1("SELECT i, id, t FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
+    : q1("SELECT id FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
   const r = d && userById(d.id);
   if (!r) return res.json(null);
-  res.json(pack(r, r.l || 0));
-});
-
-// Full login/logout history of the signed-in user, oldest first.
-app.get("/api/me/logins", need, (req, res) => {
-  res.json({ logins: qa("SELECT ev, d, ip, t FROM logins WHERE u = ? ORDER BY i ASC", req.id).map((x) => ({ e: x.ev, d: x.d || "", ip: x.ip || "", t: x.t })) });
+  const prev = touch(r, now());
+  res.json(pack(userById(r.i), prev));
 });
 
 app.get("/api/me", need, (req, res) => res.json(pack(userById(req.id))));
@@ -353,10 +330,11 @@ app.put("/api/users/:id", need, (req, res) => {
   let name = r.u || "", photo = r.p || "";
   if (req.body?.name !== undefined) {
     name = String(req.body.name || "").trim();
+    if (!name) return res.status(400).json({ error: "USERNAME IS REQUIRED" });
     if (!okName(name)) return res.status(400).json({ error: "username: 3-24 chars a-z 0-9 _" });
     if (nameTaken(name, r.i)) return res.status(409).json({ error: "username taken" });
   }
-  if (!name) return res.status(400).json({ error: "username required" });
+  if (!name) return res.status(400).json({ error: "USERNAME IS REQUIRED" });
   if (req.body?.photo !== undefined) {
     const np = saveImg(req.body.photo);
     if (np === null) return res.status(400).json({ error: "picture must be a JPG, PNG or WebP image up to 200 KB" });
@@ -375,7 +353,7 @@ const isAdmin = (req) => {
 
 app.get("/api/admin/users", (req, res) => {
   if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
-  res.json({ users: qa("SELECT * FROM users ORDER BY i").map((r) => ({ ...pack(r), dv: qa("SELECT ev, d, ip, t FROM logins WHERE u = ? ORDER BY i ASC", r.i) })) });
+  res.json({ users: qa("SELECT * FROM users ORDER BY i").map((r) => ({ ...pack(r), dv: qa("SELECT d, ip, t FROM dev WHERE id = ? ORDER BY t ASC", r.i) })) });
 });
 
 app.put("/api/admin/users/:id", (req, res) => {
@@ -385,7 +363,6 @@ app.put("/api/admin/users/:id", (req, res) => {
   const b = req.body || {};
   if (b.del) {
     run("DELETE FROM dev WHERE id = ?", r.i);
-    run("DELETE FROM logins WHERE u = ?", r.i);
     run("DELETE FROM game1 WHERE u = ?", r.i);
     run("DELETE FROM users WHERE i = ?", r.i);
     return res.json({ ok: 1, deleted: r.i });
@@ -430,11 +407,11 @@ var api=async function(p,o){o=o||{};o.headers={"Content-Type":"application/json"
 var a=function(s){return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var dt=function(t){return t?new Date(t*1000).toLocaleString():"-"};
 var img=function(p){if(!p)return "";var u=p.indexOf("data:")===0||p.indexOf("http")===0?p:"/"+p.replace(/^\\//,"");return '<img src="'+a(u)+'">'};
-var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,i){return '<div>'+(i+1)+'. '+a(dt(x.t))+' - <span class="'+(x.ev==="out"?'':'on')+'">'+(x.ev==="out"?'logout':'login')+'</span> - '+a(x.d||"unknown")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
+var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,i){return '<div>'+(i+1)+'. <span class="on">'+a(dt(x.t))+'</span> - '+a(x.d||"unknown device")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
 function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T()}}).catch(function(){}).then(function(){location.reload()})}
 async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
 async function del(id){if(!confirm("Delete user #"+id+"?"))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});st("Deleted #"+id);load()}catch(e){st(e.message)}}
-async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Login history (device and IP)</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
+async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Saved devices (device and IP)</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
 $("#bar").hidden=false;load();
 </script></body></html>`;
 app.get("/admin", (req, res) => {
