@@ -1,7 +1,7 @@
 // Playlu account server for Wispbyte. Node 22.5+ (node:sqlite), express only.
 // Data: playlu.db (SQLite). Profile pictures are saved as data URLs in users.p.
 // Short names:
-//   users(i=id, u=username, e=email, h=password hash, p=picture data URL, j=first time at Playlu, l=last login at Playlu)
+//   users(i=id, u=username, e=email, h=password hash, p=picture data URL, j=first time at Playlu, l=last login/seen at Playlu, o=online now 1 or offline 0)
 //   games: fixed in code, game 1 = Bonkly (GAMES), character 1 = Calcium (CHARS)
 //   game1(u=user id, p=total Bonkly playtime, s=best time, j=first time in Bonkly, l=last time in Bonkly,
 //         k1=kills with character 1 (Calcium), p1=playtime with character 1)
@@ -37,7 +37,8 @@ const SCHEMA = `
     h TEXT NOT NULL,
     p TEXT NOT NULL DEFAULT '',
     j INTEGER NOT NULL DEFAULT 0,
-    l INTEGER NOT NULL DEFAULT 0
+    l INTEGER NOT NULL DEFAULT 0,
+    o INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS dev (
     i INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -127,10 +128,10 @@ const devName = (ua = "") => {
 };
 // First time at Playlu (j) and last login at Playlu (l) are saved on the user row.
 // pack returns the previous login time (pl) so the page can say "you logged in after X".
-const pack = (r, prev) => ({ i: r.i, u: r.u || "", p: r.p || "", e: decE(r.e), j: r.j || 0, l: r.l || 0, pl: prev || 0, a: isAdminEmail(r.e) ? 1 : 0 });
+const pack = (r, prev) => ({ i: r.i, u: r.u || "", p: r.p || "", e: decE(r.e), j: r.j || 0, l: r.l || 0, o: r.o ? 1 : 0, pl: prev || 0, a: isAdminEmail(r.e) ? 1 : 0 });
 const touch = (r, t) => {
   const prev = r.l || 0;
-  run("UPDATE users SET j = CASE WHEN j = 0 THEN ? ELSE j END, l = ? WHERE i = ?", t, t, r.i);
+  run("UPDATE users SET j = CASE WHEN j = 0 THEN ? ELSE j END, l = ?, o = 1 WHERE i = ?", t, t, r.i);
   return prev;
 };
 // Device IP from the request (works behind the Wispbyte proxy).
@@ -157,6 +158,8 @@ const addDev = (uid, req, extra = {}) => {
 };
 
 db.exec(SCHEMA);
+// Small column check for older databases: users.o = online now (1) or offline (0).
+try { db.exec("ALTER TABLE users ADD COLUMN o INTEGER NOT NULL DEFAULT 0"); } catch {}
 
 function need(req, res, next) {
   const r = devUser(req, req.headers["x-uid"]);
@@ -246,8 +249,14 @@ app.post("/api/login", (req, res) => {
 app.post("/api/logout", (req, res) => {
   const ip = clientIp(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0;
   if (ip) {
-    if (id > 0) run("DELETE FROM dev WHERE id = ? AND ip = ?", id, ip);
-    else run("DELETE FROM dev WHERE ip = ?", ip);
+    if (id > 0) {
+      run("DELETE FROM dev WHERE id = ? AND ip = ?", id, ip);
+      if (!q1("SELECT i FROM dev WHERE id = ? LIMIT 1", id)) run("UPDATE users SET o = 0 WHERE i = ?", id);
+    } else {
+      const d = q1("SELECT id FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
+      run("DELETE FROM dev WHERE ip = ?", ip);
+      if (d && !q1("SELECT i FROM dev WHERE id = ? LIMIT 1", d.id)) run("UPDATE users SET o = 0 WHERE i = ?", d.id);
+    }
   }
   res.json({ ok: 1 });
 });
@@ -267,14 +276,26 @@ app.post("/api/device", (req, res) => {
   res.json(pack(userById(r.i), prev));
 });
 
+// Online or offline: saved in users.o in realtime. The page sends online on load and as a heartbeat, offline on leave.
+app.post("/api/presence", (req, res) => {
+  const r = devUser(req, req.headers["x-uid"] || req.body?.id || undefined);
+  if (!r) return res.json({ ok: 0 });
+  const on = req.body?.online ? 1 : 0;
+  if (on) run("UPDATE users SET o = 1, l = ? WHERE i = ?", now(), r.i);
+  else run("UPDATE users SET o = 0 WHERE i = ?", r.i);
+  res.json({ ok: 1, o: on });
+});
+
 app.get("/api/me", need, (req, res) => res.json(pack(userById(req.id))));
 
 // Setup check: is the mail key loaded?
 app.get("/api/health", (req, res) => res.json({ mail: !!BREVO_KEY, from: BREVO_FROM }));
 
-// All users for the Users tab: id, username, picture, joined and last seen.
+// All users for the Users tab and welcome page: id, username, picture, joined, last seen and online (o).
+// Users with no heartbeat for 2 minutes are saved as offline.
 app.get("/api/users", (req, res) => {
-  res.json({ users: qa("SELECT i, u, p, j, l FROM users ORDER BY i").map((r) => ({ i: r.i, u: r.u || "", p: r.p || "", j: r.j || 0, l: r.l || 0 })) });
+  run("UPDATE users SET o = 0 WHERE o = 1 AND l < ?", now() - 120);
+  res.json({ users: qa("SELECT i, u, p, j, l, o FROM users ORDER BY i").map((r) => ({ i: r.i, u: r.u || "", p: r.p || "", j: r.j || 0, l: r.l || 0, o: r.o ? 1 : 0 })) });
 });
 
 // Games list: id + name from GAMES.
@@ -301,7 +322,8 @@ const gameSaves = (id) => {
 app.get("/api/users/:id", (req, res) => {
   const r = userById(req.params.id);
   if (!r) return res.status(404).json({ error: "not found" });
-  res.json({ i: r.i, u: r.u || "", p: r.p || "", j: r.j || 0, l: r.l || 0, g: gameSaves(r.i) });
+  const online = r.o && (r.l || 0) > now() - 120 ? 1 : 0;
+  res.json({ i: r.i, u: r.u || "", p: r.p || "", j: r.j || 0, l: r.l || 0, o: online, g: gameSaves(r.i) });
 });
 
 // Save Bonkly (game 1) data into game1: add playtime and kills, keep the best time,

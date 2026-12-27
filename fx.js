@@ -215,66 +215,81 @@
     burst(e.clientX, e.clientY, 8);
   }, { passive: true });
 
-  /* ---------- interactive user network (Users tab) ---------- */
-  var net = document.getElementById("net"), nc = document.getElementById("netc"), host = document.getElementById("netav");
-  var netUsers = [], netNodes = [], netPts = [], nw = 0, nh = 0, ndpr = 1, nt = 0;
-  var netCtx = nc ? nc.getContext("2d") : null, netBuilt = false;
-  var netHx = -1, netHy = -1, netHot = 0;
-
-  function sizeNet() {
-    if (!net || !nc) return;
-    var r = net.getBoundingClientRect();
-    nw = Math.max(1, r.width); nh = Math.max(1, r.height);
-    ndpr = Math.min(window.devicePixelRatio || 1, 2);
-    nc.width = Math.floor(nw * ndpr); nc.height = Math.floor(nh * ndpr);
+  /* ---------- interactive user network (Users tab and welcome page) ---------- */
+  function netState(el) {
+    var s = el.__net;
+    if (s) return s;
+    var nc = el.querySelector("canvas"), host = el.querySelector(".netav");
+    if (!nc || !host) return null;
+    s = { el: el, nc: nc, cx: nc.getContext("2d"), host: host, none: el.querySelector(".netnone"), nodes: [], pts: [], w: 0, h: 0, dpr: 1, t: 0, laid: false, hx: -1, hy: -1, hot: 0 };
+    el.__net = s;
+    el.addEventListener("pointermove", function (e) { var r = el.getBoundingClientRect(); s.hx = e.clientX - r.left; s.hy = e.clientY - r.top; });
+    el.addEventListener("pointerleave", function () { s.hx = s.hy = -1; });
+    el.addEventListener("pointerdown", function (e) {
+      var r = el.getBoundingClientRect();
+      burst(e.clientX, e.clientY, 12);
+      if (e.target === el || e.target === nc) drop(r.left + s.w / 2, r.top + s.h / 2, 0.6);
+    });
+    return s;
   }
-  function buildNet() {
-    if (!net || !nc) return;
-    sizeNet();
+  function sizeNet(s) {
+    var r = s.el.getBoundingClientRect();
+    s.w = Math.max(1, r.width); s.h = Math.max(1, r.height);
+    s.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    s.nc.width = Math.floor(s.w * s.dpr); s.nc.height = Math.floor(s.h * s.dpr);
+  }
+  function buildNet(s) {
+    sizeNet(s);
     // One dot for each user. 1 user = 1 dot, 2 users = 2 dots, and so on.
-    netPts = netNodes.map(function (n, k) {
-      var count = Math.max(1, netNodes.length);
+    var count = Math.max(1, s.nodes.length);
+    s.pts = s.nodes.map(function (n, k) {
       var y0 = 1 - (k + 0.5) / count * 2;
       var r0 = Math.sqrt(Math.max(0, 1 - y0 * y0));
       var a0 = k * 2.399963 + 0.7;
       return { u: n.u, x: Math.cos(a0) * r0, y: y0, z: Math.sin(a0) * r0, r: 2.1 + Math.random() * 0.8, idx: k };
     });
-    if (netNodes.length === 1) netPts[0] = { u: netNodes[0].u, x: 0, y: 0, z: 0, r: 2.6, idx: 0 };
-    netNodes.forEach(function (n, k) { n.idx = k; });
-    netBuilt = true;
+    if (s.nodes.length === 1) s.pts[0] = { u: s.nodes[0].u, x: 0, y: 0, z: 0, r: 2.6, idx: 0 };
+    s.nodes.forEach(function (n, k) { n.idx = k; });
+    s.laid = true;
   }
-  function setUsers(us) {
-    netUsers = (us || []).slice();
-    var cnt = document.getElementById("userCount");
-    if (cnt) cnt.innerHTML = "Users signed up: <b>" + netUsers.length + "</b>";
-    if (!net || !host) return;
-    host.innerHTML = "";
-    netNodes = netUsers.map(function (u) {
+  function fillNet(s) {
+    s.host.innerHTML = "";
+    s.nodes = netUsers.map(function (u) {
       var el = document.createElement("button");
       el.type = "button";
-      el.className = "netu";
-      el.setAttribute("aria-label", "Open profile of " + (u.u || "player " + u.i));
+      el.className = "netu" + (u.o ? " on" : "");
+      el.setAttribute("aria-label", "Open profile of " + (u.u || "player " + u.i) + (u.o ? " (online)" : " (offline)"));
       var im = document.createElement("img");
       im.alt = "";
       im.draggable = false;
       im.src = avSrc(u.p);
       el.appendChild(im);
+      var tipTxt = (u.u || "Player #" + u.i) + " - " + (u.o ? "online" : "offline") + " - view profile";
       el.onclick = function () {
         burst(Number(el.dataset.sx) || 0, Number(el.dataset.sy) || 0, 10);
         window.dispatchEvent(new CustomEvent("fxuser", { detail: u.i }));
       };
-      el.onpointerenter = function (e) { tipShow(e.clientX, e.clientY, (u.u || "Player #" + u.i) + " - view profile"); };
-      el.onpointermove = function (e) { tipShow(e.clientX, e.clientY, (u.u || "Player #" + u.i) + " - view profile"); };
+      el.onpointerenter = function (e) { tipShow(e.clientX, e.clientY, tipTxt); };
+      el.onpointermove = function (e) { tipShow(e.clientX, e.clientY, tipTxt); };
       el.onpointerleave = tipHide;
-      host.appendChild(el);
+      s.host.appendChild(el);
       return { u: u, el: el, idx: 0 };
     });
-    var none = document.getElementById("netNone");
-    if (none) {
-      none.hidden = netUsers.length > 0;
-      none.textContent = netUsers.length ? "" : "No users signed up yet.";
+    if (s.none) {
+      s.none.hidden = netUsers.length > 0;
+      s.none.textContent = netUsers.length ? "" : "No users signed up yet.";
     }
-    buildNet();
+    s.laid = false;
+    if (s.el.getBoundingClientRect().width > 2) buildNet(s);
+  }
+  var netUsers = [];
+  function setUsers(us) {
+    netUsers = (us || []).slice();
+    var on = netUsers.filter(function (x) { return x.o; }).length;
+    var cnt = document.getElementById("userCount");
+    if (cnt) cnt.innerHTML = "Users signed up: <b>" + netUsers.length + "</b><span class=\"netdot\"></span>Online now: <b>" + on + "</b>";
+    [].forEach.call(document.querySelectorAll(".net"), function (el) { var s = netState(el); if (s) fillNet(s); });
+    window.dispatchEvent(new CustomEvent("fxusers", { detail: netUsers }));
   }
   function refresh() {
     fetch(API + "/api/users").then(function (r) { return r.ok ? r.json() : null; })
@@ -282,43 +297,46 @@
       .catch(function () {});
   }
   window.playluNet = { refresh: refresh, setUsers: setUsers };
-
-  function drawNet() {
-    requestAnimationFrame(drawNet);
-    if (!net || !nc || !netCtx) return;
-    if (document.hidden || !document.body.classList.contains("users-mode")) return;
-    var rect = net.getBoundingClientRect();
-    if (rect.width < 2) return;
-    if (!netBuilt || Math.abs(rect.width - nw) > 1 || Math.abs(rect.height - nh) > 1) buildNet();
-    nt += reduce ? 0 : 0.0022;
-    netHot += ((netHx >= 0 ? 1 : 0) - netHot) * 0.08;
-    var cx = netCtx, i, j, q;
+  function netVisible(el) {
+    if (el.closest("#wov")) {
+      var w = document.getElementById("wov");
+      return !!(w && !w.hidden && w.classList.contains("open"));
+    }
+    return document.body.classList.contains("users-mode");
+  }
+  function drawNet(s) {
+    var el = s.el, rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    if (!s.laid || Math.abs(rect.width - s.w) > 1 || Math.abs(rect.height - s.h) > 1) buildNet(s);
+    s.t += reduce ? 0 : 0.0022;
+    s.hot += ((s.hx >= 0 ? 1 : 0) - s.hot) * 0.08;
+    var cx = s.cx, nw = s.w, nh = s.h, ndpr = s.dpr, i, q;
     cx.setTransform(1, 0, 0, 1, 0, 0);
-    cx.clearRect(0, 0, nc.width, nc.height);
+    cx.clearRect(0, 0, s.nc.width, s.nc.height);
     cx.setTransform(ndpr, 0, 0, ndpr, 0, 0);
-    var cy = Math.cos(nt + mx * 0.9), sy = Math.sin(nt + mx * 0.9);
+    var cy = Math.cos(s.t + mx * 0.9), sy = Math.sin(s.t + mx * 0.9);
     var cp = Math.cos(my * 0.7), sp = Math.sin(my * 0.7);
-    var f = Math.min(nw, nh) * (netPts.length <= 1 ? 0.30 : 0.60), dist = 3.0, proj = [];
-    for (i = 0; i < netPts.length; i++) {
-      var p = netPts[i];
+    var f = Math.min(nw, nh) * (s.pts.length <= 1 ? 0.30 : 0.60), dist = 3.0, proj = [];
+    for (i = 0; i < s.pts.length; i++) {
+      var p = s.pts[i];
       var x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy;
       var y1 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp;
       var kk = f / (dist + z2);
       var d = Math.max(0, Math.min(1, (1.6 - z2) / 3.2));
       var px = nw / 2 + x1 * kk, py = nh / 2 + y1 * kk;
       // pointer push: icons near the pointer move away a little
-      if (netHx >= 0) {
-        var dxp = px - netHx, dyp = py - netHy, dp = Math.sqrt(dxp * dxp + dyp * dyp), R = Math.min(nw, nh) * 0.28;
-        if (dp < R && dp > 0.01) { var push = (1 - dp / R) * 34 * netHot; px += dxp / dp * push; py += dyp / dp * push; }
+      if (s.hx >= 0) {
+        var dxp = px - s.hx, dyp = py - s.hy, dp = Math.sqrt(dxp * dxp + dyp * dyp), R = Math.min(nw, nh) * 0.28;
+        if (dp < R && dp > 0.01) { var push = (1 - dp / R) * 34 * s.hot; px += dxp / dp * push; py += dyp / dp * push; }
       }
       proj.push({ x: px, y: py, d: d });
     }
     // glow links between the users
     var alim = Math.min(nw, nh) * 0.55;
-    for (i = 0; i < netNodes.length; i++) {
+    for (i = 0; i < s.nodes.length; i++) {
       var qa = proj[i];
       if (!qa) continue;
-      for (q = i + 1; q < netNodes.length; q++) {
+      for (q = i + 1; q < s.nodes.length; q++) {
         var qb = proj[q];
         if (!qb) continue;
         var ax = qa.x - qb.x, ay = qa.y - qb.y, ad = ax * ax + ay * ay;
@@ -335,7 +353,7 @@
     }
     // one glowing dot per user (under its icon)
     for (i = 0; i < proj.length; i++) {
-      var o = proj[i], rad = netPts[i].r * (0.6 + o.d);
+      var o = proj[i], rad = s.pts[i].r * (0.6 + o.d);
       var g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rad * 7);
       g.addColorStop(0, "rgba(220,240,255," + (0.95 * o.d).toFixed(3) + ")");
       g.addColorStop(0.3, "rgba(90,174,255," + (0.5 * o.d).toFixed(3) + ")");
@@ -344,44 +362,41 @@
       cx.beginPath(); cx.arc(o.x, o.y, rad * 7, 0, Math.PI * 2); cx.fill();
     }
     // icon rings with a slow pulse
-    for (i = 0; i < netNodes.length; i++) {
+    for (i = 0; i < s.nodes.length; i++) {
       var po = proj[i];
       if (!po) continue;
-      var ring = (netNodes.length === 1 ? 48 : 27) * (0.55 + 0.55 * po.d);
+      var ring = (s.nodes.length === 1 ? 48 : 27) * (0.55 + 0.55 * po.d);
       cx.strokeStyle = "rgba(150,205,255," + (0.2 + 0.55 * po.d).toFixed(3) + ")";
       cx.lineWidth = 1.7;
       cx.beginPath(); cx.arc(po.x, po.y, ring, 0, Math.PI * 2); cx.stroke();
-      var pulse = ((nt * 3 + i * 0.37) % 1);
+      var pulse = ((s.t * 3 + i * 0.37) % 1);
       cx.strokeStyle = "rgba(150,205,255," + (0.4 * (1 - pulse) * po.d).toFixed(3) + ")";
       cx.lineWidth = 1.3;
       cx.beginPath(); cx.arc(po.x, po.y, ring + pulse * 16, 0, Math.PI * 2); cx.stroke();
     }
     // profile icons sit on their dots
-    for (i = 0; i < netNodes.length; i++) {
-      var n2 = netNodes[i], at = proj[i];
+    for (i = 0; i < s.nodes.length; i++) {
+      var n2 = s.nodes[i], at = proj[i];
       if (!at) { n2.el.style.display = "none"; continue; }
       n2.el.style.display = "";
-      var sc = (0.55 + 0.55 * at.d) * (netNodes.length === 1 ? 1.55 : 1);
+      var sc = (0.55 + 0.55 * at.d) * (s.nodes.length === 1 ? 1.55 : 1);
       n2.el.dataset.sx = rect.left + at.x; n2.el.dataset.sy = rect.top + at.y;
       n2.el.style.transform = "translate(-50%,-50%) translate(" + at.x.toFixed(1) + "px," + at.y.toFixed(1) + "px) scale(" + sc.toFixed(3) + ")";
       n2.el.style.opacity = (0.38 + 0.62 * at.d).toFixed(2);
       n2.el.style.zIndex = String(Math.round(at.d * 100));
     }
   }
-  if (net) {
-    net.addEventListener("pointermove", function (e) {
-      var r = net.getBoundingClientRect();
-      netHx = e.clientX - r.left; netHy = e.clientY - r.top;
+  function drawNets() {
+    requestAnimationFrame(drawNets);
+    if (document.hidden) return;
+    [].forEach.call(document.querySelectorAll(".net"), function (el) {
+      if (!netVisible(el)) return;
+      var s = netState(el);
+      if (s) drawNet(s);
     });
-    net.addEventListener("pointerleave", function () { netHx = netHy = -1; });
-    net.addEventListener("pointerdown", function (e) {
-      var r = net.getBoundingClientRect();
-      burst(e.clientX, e.clientY, 12);
-      if (e.target === net || e.target === nc) drop(r.left + nw / 2, r.top + nh / 2, 0.6);
-    });
-    refresh();
-    drawNet();
   }
+  refresh();
+  drawNets();
 
   // Pointer tilt on cards, tiles, and the home art.
   var TILT = ".pcard,.tile.sel,.ucard,.panel,.dc,.stx,.card";
@@ -495,224 +510,3 @@
   if (sb) sb.addEventListener("click", function () { window.playluSfx.toggle(); });
 })();
 
-// Full 3D background for the home page (#h3d): floor grid, stars, rotating rings and cubes.
-(function () {
-  var cH = document.getElementById("h3d"), cW = document.getElementById("w3d"), wov = document.getElementById("wov"), home = document.getElementById("pvHome");
-  if (!cH || !cW) return;
-  var c = cH, x = c.getContext("2d");
-  var W = 0, H = 0, D = 1, w = 0, h = 0, t = 0, last = performance.now(), px = 0, py = 0, tx = 0, ty = 0;
-  function size() {
-    D = Math.min(window.devicePixelRatio || 1, 2);
-    w = c.clientWidth || innerWidth; h = c.clientHeight || innerHeight;
-    W = c.width = Math.max(1, Math.floor(w * D));
-    H = c.height = Math.max(1, Math.floor(h * D));
-  }
-  addEventListener("resize", size);
-  addEventListener("pointermove", function (e) { tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5; }, { passive: true });
-  var stars = [], i;
-  for (i = 0; i < 300; i++) stars.push({ x: (Math.random() - 0.5) * 16, y: (Math.random() - 0.5) * 9, z: Math.random() * 14 + 0.5, r: Math.random() * 1.8 + 0.5, c: Math.random() });
-  var cubes = [];
-  for (i = 0; i < 8; i++) cubes.push({ x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 3.5, z: Math.random() * 7 + 3, rx: Math.random() * 6, ry: Math.random() * 6, sx: (Math.random() - 0.5) * 0.9, sy: (Math.random() - 0.5) * 0.9, s: 0.28 + Math.random() * 0.34, c: Math.random() });
-  var V = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
-  var E = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
-  var F = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4]];
-  // Little 3D characters that float around and wave hello.
-  var chars = [
-    { col: "#7ab8ff", dark: "#1b4fb0", ph: 0.2, R: 2.7, sp: 0.26, y: 0.5, msg: "Hello!" },
-    { col: "#b99bff", dark: "#4a2aa8", ph: 2.3, R: 3.0, sp: -0.22, y: -0.5, msg: "Hi there!" },
-    { col: "#6fe3c8", dark: "#14786a", ph: 4.4, R: 2.4, sp: 0.31, y: -0.05, msg: "Let's play!" }
-  ];
-  function rr(cx, cy, w2, h2, r) {
-    r = Math.min(r, w2, h2);
-    x.beginPath(); x.moveTo(cx - w2 + r, cy - h2); x.arcTo(cx + w2, cy - h2, cx + w2, cy + h2, r); x.arcTo(cx + w2, cy + h2, cx - w2, cy + h2, r); x.arcTo(cx - w2, cy + h2, cx - w2, cy - h2, r); x.arcTo(cx - w2, cy - h2, cx + w2, cy - h2, r); x.closePath();
-  }
-  function drawChar(ch, tt) {
-    var cx = ch.sx, cy = ch.sy, u = ch.u, col = ch.col, dark = ch.dark;
-    if (u < 4) return;
-    var cyc = (((tt + ch.ph * 2) % 7) + 7) % 7, greet = cyc < 3.4, gt = cyc / 3.4;
-    var bob = Math.sin(tt * 2.2 + ch.ph) * 0.1 * u;
-    cy += bob;
-    x.lineCap = "round";
-    // soft glow behind
-    var gl = x.createRadialGradient(cx, cy, 0.1 * u, cx, cy, 1.7 * u);
-    gl.addColorStop(0, "rgba(110,170,255,.22)"); gl.addColorStop(1, "rgba(110,170,255,0)");
-    x.fillStyle = gl; x.beginPath(); x.arc(cx, cy, 1.7 * u, 0, 6.2832); x.fill();
-    // shadow under
-    x.fillStyle = "rgba(0,0,0,.32)";
-    x.beginPath(); x.ellipse(cx, ch.sy + 1.42 * u, 0.46 * u, 0.11 * u, 0, 0, 6.2832); x.fill();
-    // antenna
-    var sw = Math.sin(tt * 3 + ch.ph) * 0.09 * u;
-    x.strokeStyle = dark; x.lineWidth = Math.max(1, 0.07 * u);
-    x.beginPath(); x.moveTo(cx + sw * 0.4, cy - 0.66 * u); x.quadraticCurveTo(cx + sw, cy - 1.0 * u, cx + sw * 1.6, cy - 1.16 * u); x.stroke();
-    var tipX = cx + sw * 1.6, tipY = cy - 1.16 * u;
-    var tg = x.createRadialGradient(tipX, tipY, 0, tipX, tipY, 0.24 * u);
-    tg.addColorStop(0, "#ffffff"); tg.addColorStop(0.4, col); tg.addColorStop(1, "rgba(0,0,0,0)");
-    x.fillStyle = tg; x.beginPath(); x.arc(tipX, tipY, 0.24 * u, 0, 6.2832); x.fill();
-    // feet
-    x.fillStyle = dark;
-    x.beginPath(); x.ellipse(cx - 0.25 * u, cy + 1.08 * u, 0.19 * u, 0.12 * u, 0, 0, 6.2832); x.fill();
-    x.beginPath(); x.ellipse(cx + 0.25 * u, cy + 1.08 * u, 0.19 * u, 0.12 * u, 0, 0, 6.2832); x.fill();
-    // arms (right arm waves when greeting)
-    x.strokeStyle = dark; x.lineWidth = Math.max(2, 0.16 * u);
-    x.beginPath(); x.moveTo(cx - 0.45 * u, cy + 0.06 * u); x.quadraticCurveTo(cx - 0.78 * u, cy + 0.22 * u, cx - 0.72 * u, cy + 0.54 * u); x.stroke();
-    var ax = cx + 0.45 * u, ay = cy + 0.04 * u;
-    var ang = greet ? (-1.2 + Math.sin(tt * 11 + ch.ph) * 0.5) : (0.8 + Math.sin(tt * 2 + ch.ph) * 0.12);
-    var ex = ax + Math.cos(ang) * 0.62 * u, ey = ay + Math.sin(ang) * 0.62 * u;
-    x.beginPath(); x.moveTo(ax, ay); x.quadraticCurveTo(ax + Math.cos(ang) * 0.38 * u + 0.12 * u, ay + Math.sin(ang) * 0.34 * u, ex, ey); x.stroke();
-    x.fillStyle = col; x.beginPath(); x.arc(ex, ey, 0.11 * u, 0, 6.2832); x.fill();
-    // body
-    var bg = x.createRadialGradient(cx - 0.22 * u, cy - 0.3 * u, 0.04 * u, cx, cy + 0.06 * u, 0.86 * u);
-    bg.addColorStop(0, "#ffffff"); bg.addColorStop(0.16, col); bg.addColorStop(0.7, col); bg.addColorStop(1, dark);
-    x.fillStyle = bg; x.beginPath(); x.ellipse(cx, cy, 0.56 * u, 0.68 * u, 0, 0, 6.2832); x.fill();
-    x.fillStyle = "rgba(255,255,255,.34)"; x.beginPath(); x.ellipse(cx - 0.22 * u, cy - 0.32 * u, 0.13 * u, 0.21 * u, -0.4, 0, 6.2832); x.fill();
-    // face plate
-    var fg = x.createLinearGradient(cx, cy - 0.3 * u, cx, cy + 0.34 * u);
-    fg.addColorStop(0, "#0b1220"); fg.addColorStop(1, "#13213c");
-    x.fillStyle = fg; rr(cx, cy + 0.02 * u, 0.4 * u, 0.27 * u, 0.16 * u); x.fill();
-    // eyes look at the mouse, blink now and then
-    var lookX = Math.max(-1, Math.min(1, px * 2.6)) * 0.06 * u, lookY = Math.max(-1, Math.min(1, py * 2.6)) * 0.05 * u;
-    var blink = Math.sin(tt * 1.7 + ch.ph * 3) > 0.965 ? 0.14 : 1, e;
-    for (e = -1; e <= 1; e += 2) {
-      x.fillStyle = "#eaf6ff";
-      x.beginPath(); x.ellipse(cx + e * 0.145 * u + lookX, cy - 0.02 * u + lookY, 0.07 * u, 0.085 * u * blink, 0, 0, 6.2832); x.fill();
-      if (blink > 0.5) { x.fillStyle = "#08101f"; x.beginPath(); x.arc(cx + e * 0.145 * u + lookX * 1.6, cy + lookY * 1.6, 0.036 * u, 0, 6.2832); x.fill(); }
-    }
-    // mouth
-    if (greet) { x.fillStyle = "#7fe3ff"; x.beginPath(); x.ellipse(cx + lookX, cy + 0.15 * u + lookY, 0.075 * u, 0.05 * u, 0, 0, 6.2832); x.fill(); }
-    else { x.strokeStyle = "#7fe3ff"; x.lineWidth = Math.max(1, 0.035 * u); x.beginPath(); x.arc(cx + lookX, cy + 0.1 * u + lookY, 0.085 * u, 0.25, 2.9); x.stroke(); }
-    // speech bubble
-    if (greet) {
-      var pop = Math.sin(Math.min(1, gt * 4) * 1.5708), fade = Math.min(1, (1 - gt) * 6), bs = Math.min(pop, fade);
-      if (bs > 0.03) {
-        var fs = Math.max(9, 0.29 * u * bs);
-        x.save();
-        x.globalAlpha = Math.min(1, bs * 1.5);
-        x.font = "800 " + fs.toFixed(1) + "px 'Space Grotesk',system-ui,sans-serif";
-        x.textAlign = "center"; x.textBaseline = "middle";
-        var tw = x.measureText(ch.msg).width, bw = tw / 2 + 0.24 * u * bs, bh = 0.3 * u * bs;
-        var bx = cx + 0.42 * u, by = cy - 1.62 * u;
-        x.fillStyle = "#f4f9ff";
-        rr(bx, by, bw, bh, bh * 0.8); x.fill();
-        x.beginPath(); x.moveTo(bx - 0.2 * u, by + bh - 0.02 * u); x.lineTo(bx - 0.26 * u, by + bh + 0.22 * u); x.lineTo(bx + 0.06 * u, by + bh - 0.02 * u); x.closePath(); x.fill();
-        x.fillStyle = "#08101f";
-        x.fillText(ch.msg, bx, by + 0.01 * u);
-        x.restore();
-      }
-    }
-  }
-  function P(p) {
-    if (p[2] < 0.25) return null;
-    var f = Math.min(w, h) * 1.05, k = f / p[2];
-    return [w / 2 + p[0] * k + px * 26, h * 0.46 + p[1] * k + py * 18];
-  }
-  function rot(p, rx, ry, rz) {
-    var cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz);
-    var x1 = p[0] * cy + p[2] * sy, z1 = -p[0] * sy + p[2] * cy;
-    var y1 = p[1] * cx - z1 * sx, z2 = p[1] * sx + z1 * cx;
-    return [x1 * cz - y1 * sz, x1 * sz + y1 * cz, z2];
-  }
-  function line(a, b, col, lw) {
-    if (!a || !b) return;
-    x.strokeStyle = col; x.lineWidth = lw || 1;
-    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
-  }
-  function glow(a, r, col) {
-    if (!a) return;
-    var g = x.createRadialGradient(a[0], a[1], 0, a[0], a[1], r);
-    g.addColorStop(0, col); g.addColorStop(1, "rgba(90,174,255,0)");
-    x.fillStyle = g; x.beginPath(); x.arc(a[0], a[1], r, 0, 6.2832); x.fill();
-  }
-  function ring(R, ox, oy, oz, rx, ry, rz, col) {
-    var pts = [], n = 72, a, p;
-    for (a = 0; a < n; a++) {
-      p = [Math.cos(a / n * 6.2832) * R, Math.sin(a / n * 6.2832) * R, 0];
-      p = rot(p, rx, ry, rz);
-      pts.push(P([p[0] + ox, p[1] + oy, p[2] + oz]));
-    }
-    for (a = 0; a < n; a++) {
-      var q = pts[a], q2 = pts[(a + 1) % n];
-      if (!q || !q2) continue;
-      line(q, q2, col, 1.4);
-      if (a % 8 === 0) glow(q, 14, "rgba(160,220,255,.55)");
-    }
-  }
-  function draw() {
-    requestAnimationFrame(draw);
-    var now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (document.hidden) return;
-    var onWov = !!(wov && !wov.hidden && wov.classList.contains("open"));
-    var onHome = !!(home && home.classList.contains("active")) && !document.body.classList.contains("play");
-    if (!onWov && !onHome) return;
-    var nc = onWov ? cW : cH;
-    if (nc !== c) { c = nc; x = c.getContext("2d"); w = 0; size(); }
-    if (!w || Math.abs(c.clientWidth - w) > 1 || Math.abs(c.clientHeight - h) > 1) size();
-    if (!W) return;
-    t += dt; px += (tx - px) * 0.05; py += (ty - py) * 0.05;
-    x.setTransform(D, 0, 0, D, 0, 0);
-    x.clearRect(0, 0, w, h);
-    // base glow
-    var bg = x.createRadialGradient(w / 2, h * 0.42, 0, w / 2, h * 0.42, Math.max(w, h) * 0.7);
-    bg.addColorStop(0, "rgba(40,95,210,.42)"); bg.addColorStop(0.45, "rgba(20,40,110,.24)"); bg.addColorStop(1, "rgba(3,4,10,0)");
-    x.fillStyle = bg; x.fillRect(0, 0, w, h);
-    x.globalCompositeOperation = "lighter";
-    // stars
-    for (i = 0; i < stars.length; i++) {
-      var s = stars[i];
-      s.z -= dt * 0.5;
-      if (s.z < 0.3) { s.z = 14; s.x = (Math.random() - 0.5) * 16; s.y = (Math.random() - 0.5) * 9; }
-      var sp = P([s.x, s.y, s.z]);
-      if (!sp) continue;
-      var al = Math.max(0.1, 1 - s.z / 14);
-      x.fillStyle = s.c > 0.7 ? "rgba(180,150,255," + (al * 0.85).toFixed(2) + ")" : "rgba(170,220,255," + (al * 0.85).toFixed(2) + ")";
-      x.beginPath(); x.arc(sp[0], sp[1], s.r * (1.2 - s.z / 18), 0, 6.2832); x.fill();
-    }
-    // floor grid
-    var fy = 1.5, z, xx, step = 0.7, off = (t * 1.1) % step;
-    for (z = 0.9 + off; z < 15; z += step) {
-      var fa = Math.max(0, 1 - z / 15) * 0.5;
-      line(P([-9, fy, z]), P([9, fy, z]), "rgba(90,174,255," + fa.toFixed(3) + ")", 1);
-    }
-    for (xx = -9; xx <= 9; xx += 1) {
-      line(P([xx, fy, 0.9]), P([xx, fy, 4]), "rgba(120,190,255,.28)", 1);
-      line(P([xx, fy, 4]), P([xx, fy, 9]), "rgba(120,190,255,.13)", 1);
-      line(P([xx, fy, 9]), P([xx, fy, 15]), "rgba(120,190,255,.06)", 1);
-    }
-    // rotating rings around the center
-    var cx0 = Math.sin(t * 0.25) * 0.5, cz0 = 6.4;
-    ring(2.15, cx0, -0.15, cz0, t * 0.42, t * 0.27, t * 0.11, "rgba(120,190,255,.6)");
-    ring(1.55, cx0, -0.15, cz0, t * 0.63 + 1.1, -t * 0.35, t * 0.21, "rgba(165,140,255,.55)");
-    ring(1.0, cx0, -0.15, cz0, -t * 0.5, t * 0.41, 0.6, "rgba(120,225,245,.5)");
-    glow(P([cx0, -0.15, cz0]), Math.min(w, h) * 0.22, "rgba(110,170,255,.22)");
-    // floating cubes
-    for (i = 0; i < cubes.length; i++) {
-      var cb = cubes[i];
-      cb.rx += cb.sx * dt; cb.ry += cb.sy * dt; cb.y += Math.sin(t * 0.6 + i) * dt * 0.12;
-      var vp = [], v;
-      for (v = 0; v < 8; v++) {
-        var q = rot([V[v][0] * cb.s, V[v][1] * cb.s, V[v][2] * cb.s], cb.rx, cb.ry, 0);
-        vp.push(P([q[0] + cb.x, q[1] + cb.y, q[2] + cb.z]));
-      }
-      var col = cb.c > 0.6 ? "rgba(160,130,255,.6)" : "rgba(120,200,255,.6)";
-      for (v = 0; v < F.length; v++) {
-        var f2 = F[v], a0 = vp[f2[0]], a1 = vp[f2[1]], a2 = vp[f2[2]], a3 = vp[f2[3]];
-        if (!a0 || !a1 || !a2 || !a3) continue;
-        x.strokeStyle = col; x.lineWidth = 1;
-        x.beginPath(); x.moveTo(a0[0], a0[1]); x.lineTo(a1[0], a1[1]); x.lineTo(a2[0], a2[1]); x.lineTo(a3[0], a3[1]); x.closePath(); x.stroke();
-        x.fillStyle = "rgba(90,150,255,.055)"; x.fill();
-      }
-    }
-    // characters (drawn on top, normal blend so the faces stay clear)
-    x.globalCompositeOperation = "source-over";
-    x.shadowBlur = 0;
-    for (i = 0; !onWov && i < chars.length; i++) {
-      var ch = chars[i], ang = t * ch.sp * 1.5 + ch.ph * 1.7;
-      var wx = Math.cos(ang) * ch.R * 0.95, wz = 6.8 + Math.sin(ang) * ch.R * 0.55, wy = ch.y + Math.sin(t * 1.3 + ch.ph) * 0.14;
-      var cp = P([wx, wy, wz]);
-      if (!cp) continue;
-      var ck = Math.min(w, h) * 1.05 / wz;
-      ch.sx = cp[0]; ch.sy = cp[1]; ch.u = ck * 0.52;
-      drawChar(ch, t);
-    }
-  }
-  size(); draw();
-})();
