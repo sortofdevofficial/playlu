@@ -704,7 +704,7 @@
     // characters (drawn on top, normal blend so the faces stay clear)
     x.globalCompositeOperation = "source-over";
     x.shadowBlur = 0;
-    for (i = 0; i < chars.length; i++) {
+    for (i = 0; !onWov && i < chars.length; i++) {
       var ch = chars[i], ang = t * ch.sp * 1.5 + ch.ph * 1.7;
       var wx = Math.cos(ang) * ch.R * 0.95, wz = 6.8 + Math.sin(ang) * ch.R * 0.55, wy = ch.y + Math.sin(t * 1.3 + ch.ph) * 0.14;
       var cp = P([wx, wy, wz]);
