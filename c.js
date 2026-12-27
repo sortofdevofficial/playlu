@@ -51,6 +51,7 @@ let wEmail="",wPass="";
 const wovMsg=(m,c="")=>{const el=document.getElementById("wovMsg");if(el){el.textContent=m;el.className="wov-msg "+c}};
 const WOV_BRAND=`<div class="wov-brand"><img class="wov-logo" src="/favicon.png" alt="Playlu"/><span class="wov-word">Playlu</span></div>`;
 let wovMode="";
+const wovBackTo=mode=>showWelcome(mode==="code"?"signup":"start");
 const showWelcome=(mode,name)=>{wovMode=mode||"start";const nm=esc(name||"");wovEl.classList.toggle("full",wovMode==="start");
   if(mode==="fin"){wovBox.innerHTML=`${WOV_BRAND}<div class="wov-kicker">You are all set</div><h1>Welcome to Playlu<b>${nm}</b></h1><p>Your profile is ready. Have fun in Bonkly!</p><div class="wov-list"><button class="wov-opt pri" type="button" id="wovGo">${ico("arrow")}Let us go</button><button class="wov-opt sec" type="button" id="wovEdit">${ico("user")}Edit profile</button></div><div class="wov-ps"><svg class="g blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>Enter to start</div>`;
     wovBox.querySelector("#wovGo").onclick=wovClose;wovBox.querySelector("#wovEdit").onclick=wovSettings;
@@ -68,6 +69,7 @@ const showWelcome=(mode,name)=>{wovMode=mode||"start";const nm=esc(name||"");wov
   }else{wovBox.innerHTML=`<div class="wov-hero">${WOV_BRAND}<div class="wov-kicker">${nm?"Welcome back · "+nm:"Playlu · Free to play"}</div><h1>Welcome to <b>Playlu</b></h1><p class="wov-lead">${nm?"Good to see you again. Pick up where you left off.":"Play Bonkly, save your progress, climb the leaderboards and meet the community. Create an account to start."}</p><div class="wov-acts"><button class="wov-opt pri" type="button" id="wovCreate">${ico("user")}Create account${ico("arrow")}</button><button class="wov-opt sec" type="button" id="wovSignin">${ico("arrow")}I have an account</button></div><div class="wov-ps"><svg class="g pink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>Enter to create account</div></div>`;
     wovBox.querySelector("#wovCreate").onclick=()=>showWelcome("signup");wovBox.querySelector("#wovSignin").onclick=()=>showWelcome("signin");
   }
+  if(wovMode==="signup"||wovMode==="signin"||wovMode==="code"){wovBox.insertAdjacentHTML("afterbegin",`<button class="wov-back" id="wovBack" type="button"><span>${ico("arrow",14)}</span>Back</button>`);document.getElementById("wovBack").onclick=()=>wovBackTo(wovMode)}
   wovOpen();addEventListener("keydown",wovKey);
 };
 showWelcome("start");
@@ -77,7 +79,7 @@ const ctrlItems=()=>{const sc=ctrlScope();if(!sc)return [];return [].filter.call
 let ctrlI=-1;
 const ctrlFocus=d=>{const it=ctrlItems();if(!it.length)return;ctrlI=((ctrlI<0?0:ctrlI)+d+it.length)%it.length;it[ctrlI].focus()};
 const ctrlAct=()=>{const it=ctrlItems();if(!it.length)return;const a=document.activeElement;if(a&&it.includes(a))a.click();else{ctrlI=0;it[0].click()}};
-const ctrlBack=()=>{if(ov.classList.contains("open"))ov.classList.remove("open");else if(wovEl&&!wovEl.hidden){if(wovMode==="fin")wovClose();else if(wovMode==="signup"||wovMode==="signin"||wovMode==="code")showWelcome("start")}};
+const ctrlBack=()=>{if(ov.classList.contains("open"))ov.classList.remove("open");else if(wovEl&&!wovEl.hidden){if(wovMode==="fin")wovClose();else if(wovMode==="signup"||wovMode==="signin"||wovMode==="code")wovBackTo(wovMode)}};
 const ctrlTabs=d=>{if(ov.classList.contains("open")||(wovEl&&!wovEl.hidden))return;const ids=["pvHome","pvCommunity","pvLb","pvUsers","pvSettings"],cur=document.querySelector("#lobby .pv.active");let i=ids.indexOf(cur?cur.id:"pvHome");i=(i+d+ids.length)%ids.length;go(TABS[ids[i]]||"/home")};
 const typing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))};
 addEventListener("keydown",e=>{if(document.body.classList.contains("play"))return;if(e.key==="Escape"){ctrlBack();return}if(typing())return;if(e.key==="ArrowRight"||e.key==="q"||e.key==="Q"){if(!ov.classList.contains("open")){ctrlTabs(1);e.preventDefault()}}else if(e.key==="ArrowLeft"||e.key==="e"||e.key==="E"){if(!ov.classList.contains("open")){ctrlTabs(-1);e.preventDefault()}}else if(e.key==="ArrowDown"){ctrlFocus(1);e.preventDefault()}else if(e.key==="ArrowUp"){ctrlFocus(-1);e.preventDefault()}});
@@ -121,7 +123,7 @@ if(padEl){
     b.addEventListener("pointerup",up);b.addEventListener("pointerleave",up);b.addEventListener("pointercancel",up);
     b.addEventListener("click",e=>{if(e.detail!==0)return;padPress(b,!0);setTimeout(()=>padPress(b,!1),140);if(playMode()){if(a==="back"){padKey("Escape",!0);padKey("Escape",!1)}else if(a==="tri"){padKey("e",!0);padKey("e",!1)}else padAct(a)}else padAct(a)});
   });
-  addEventListener("pointermove",e=>{const r=padEl.getBoundingClientRect(),dx=(e.clientX-(r.left+r.width/2))/innerWidth,dy=(e.clientY-(r.top+r.height/2))/innerHeight;padEl.style.setProperty("--ry",(-16+dx*46).toFixed(1)+"deg");padEl.style.setProperty("--rx",(26-dy*34).toFixed(1)+"deg")},{passive:true});
+  addEventListener("pointermove",e=>{if(e.target&&padEl.contains(e.target))return;const r=padEl.getBoundingClientRect(),dx=(e.clientX-(r.left+r.width/2))/innerWidth,dy=(e.clientY-(r.top+r.height/2))/innerHeight;padEl.style.setProperty("--ry",(-10+dx*18).toFixed(1)+"deg");padEl.style.setProperty("--rx",(20-dy*14).toFixed(1)+"deg")},{passive:true});
 }
 addEventListener("keydown",e=>{const m={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",Enter:"ok",Escape:"back",q:"l1",e:"r1"}[e.key];if(!m)return;const t=e.target&&e.target.tagName;if(t==="INPUT"||t==="TEXTAREA")return;padFlash(m)},{passive:true});
 // Keep the mouse menu and image copy/drag off the site.
