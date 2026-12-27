@@ -35,7 +35,22 @@ const clearUser=()=>{accOut.hidden=!1;accIn.hidden=!0;unCard.hidden=!0;hu.textCo
 const resetUser=()=>{stopTimer();u=null;k=null;booting=0;signPhoto=null;vEmail="";ac.hidden=!0;ac.value="";inb.textContent="Sign in";pend={p:0,k:0,s:0};joined=0;bestS=0;stats={p:0,k:0,s:0,f:0,l:0};renderHomeStats();clearUser()};
 const setMode=m=>{signMode=m;vEmail="";ac.hidden=!0;ac.value="";inb.textContent=m?"Create account":"Sign in";mb.textContent=m?"I have an account":"Create a new account";ap.autocomplete=m?"new-password":"current-password";say(m?"Enter an email and a password.":"","")};
 mb.onclick=async()=>{if(!vEmail)return setMode(!signMode);inb.disabled=1;try{await api("/api/signup",{method:"POST",body:JSON.stringify({email:vEmail,pass:ap.value})});say("New code sent to "+vEmail+".","ok")}catch(err){say(err.message||"err","er")}inb.disabled=0};
-pf.onchange=async()=>{const f=pf.files?.[0];if(!f)return;if(!IMG_OK.includes(f.type)){pf.value="";return say("Only JPG, PNG or WebP pictures work.","er")}try{const url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)});const img=new Image;await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d"),s=Math.min(img.width,img.height);g.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,128,128);signPhoto=c.toDataURL("image/jpeg",.82);pfs.textContent="Picture ready";say("Picture ready. Press Save.","ok")}catch{signPhoto=null;pfs.textContent="";say("Could not read that image.","er")}};
+// Profile picture crop: drag to move, slider to zoom, then save a 128x128 crop.
+const cropOv=document.getElementById("cropOv"),cropStage=document.getElementById("cropStage"),cropImgEl=document.getElementById("cropImg"),cropZoomEl=document.getElementById("cropZoom");
+let cropSrc=null,cropBase=1,cropDX=0,cropDY=0,cropDrag=null;
+const cropClose=()=>{cropOv.classList.remove("open")};
+const cropClamp=()=>{if(!cropSrc)return;const sw=cropStage.clientWidth,sh=cropStage.clientHeight,z=+cropZoomEl.value||1,sc=cropBase*z,mx=Math.max(0,(cropSrc.naturalWidth*sc-sw)/2),my=Math.max(0,(cropSrc.naturalHeight*sc-sh)/2);cropDX=Math.max(-mx,Math.min(mx,cropDX));cropDY=Math.max(-my,Math.min(my,cropDY))};
+const cropDraw=()=>{if(!cropSrc)return;const z=+cropZoomEl.value||1,sc=cropBase*z;cropImgEl.style.width=(cropSrc.naturalWidth*sc)+"px";cropImgEl.style.height=(cropSrc.naturalHeight*sc)+"px";cropImgEl.style.transform=`translate(-50%,-50%) translate(${cropDX}px,${cropDY}px)`};
+cropZoomEl.oninput=()=>{cropClamp();cropDraw()};
+cropStage.onpointerdown=e=>{if(!cropSrc)return;e.preventDefault();cropDrag={x:e.clientX,y:e.clientY,dx:cropDX,dy:cropDY};cropStage.setPointerCapture&&(()=>{try{cropStage.setPointerCapture(e.pointerId)}catch{}})()};
+cropStage.onpointermove=e=>{if(!cropDrag)return;cropDX=cropDrag.dx+e.clientX-cropDrag.x;cropDY=cropDrag.dy+e.clientY-cropDrag.y;cropClamp();cropDraw()};
+cropStage.onpointerup=cropStage.onpointercancel=()=>{cropDrag=null};
+const cropEnd=()=>{cropSrc=null;cropDrag=null;cropClose()};
+document.getElementById("cropCancel").onclick=cropEnd;
+document.getElementById("cropX").onclick=cropEnd;
+document.getElementById("cropOk").onclick=()=>{if(!cropSrc)return;const sw=cropStage.clientWidth,sh=cropStage.clientHeight,z=+cropZoomEl.value||1,sc=cropBase*z,size=Math.min(sw,sh)/sc;let sx=cropSrc.naturalWidth/2-(sw/2+cropDX)/sc,sy=cropSrc.naturalHeight/2-(sh/2+cropDY)/sc;sx=Math.max(0,Math.min(cropSrc.naturalWidth-size,sx));sy=Math.max(0,Math.min(cropSrc.naturalHeight-size,sy));const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d");g.drawImage(cropSrc,sx,sy,size,size,0,0,128,128);signPhoto=c.toDataURL("image/jpeg",.82);cropEnd();pfs.textContent="Picture ready";say("Picture ready. Press Save.","ok")};
+const openCrop=async f=>{try{const url=await new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=j;fr.readAsDataURL(f)});const img=new Image;await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});cropSrc=img;cropDX=cropDY=0;cropZoomEl.value="1";cropOv.classList.add("open");const sw=cropStage.clientWidth||260,sh=cropStage.clientHeight||260;cropBase=Math.max(sw/img.naturalWidth,sh/img.naturalHeight);cropImgEl.src=url;cropClamp();cropDraw()}catch{signPhoto=null;pfs.textContent="";say("Could not read that image.","er")}};
+pf.onchange=()=>{const f=pf.files?.[0];if(!f)return;if(!IMG_OK.includes(f.type)){pf.value="";return say("Only JPG, PNG or WebP pictures work.","er")}openCrop(f);pf.value=""};
 // Presence: save online or offline in users, realtime.
 let presUid=0,presState=-1;
 const pres=(on)=>{const id=Number(k)||0;if(!id)return;const s=on?1:0;if(!s&&presUid===id&&presState===0)return;presUid=id;presState=s;fetch(API+"/api/presence",{method:"POST",headers:{"Content-Type":"application/json","x-uid":String(id)},body:JSON.stringify({id,online:s}),keepalive:!s}).catch(()=>{})};
@@ -98,7 +113,7 @@ const ctrlItems=()=>{const sc=ctrlScope();if(!sc)return [];return [].filter.call
 let ctrlI=-1;
 const ctrlFocus=d=>{const it=ctrlItems();if(!it.length)return;ctrlI=((ctrlI<0?0:ctrlI)+d+it.length)%it.length;it[ctrlI].focus()};
 const ctrlAct=()=>{const it=ctrlItems();if(!it.length)return;const a=document.activeElement;if(a&&it.includes(a))a.click();else{ctrlI=0;it[0].click()}};
-const ctrlBack=()=>{if(ov.classList.contains("open"))ov.classList.remove("open");else if(wovEl&&!wovEl.hidden){if(wovMode==="fin")wovClose();else if(wovMode==="signup"||wovMode==="signin"||wovMode==="code")wovBackTo(wovMode)}};
+const ctrlBack=()=>{if(cropOv.classList.contains("open")){cropSrc=null;cropClose();return}if(ov.classList.contains("open"))ov.classList.remove("open");else if(wovEl&&!wovEl.hidden){if(wovMode==="fin")wovClose();else if(wovMode==="signup"||wovMode==="signin"||wovMode==="code")wovBackTo(wovMode)}};
 const ctrlTabs=d=>{if(ov.classList.contains("open")||(wovEl&&!wovEl.hidden))return;const ids=["pvHome","pvCommunity","pvLb","pvUsers","pvSettings"],cur=document.querySelector("#lobby .pv.active");let i=ids.indexOf(cur?cur.id:"pvHome");i=(i+d+ids.length)%ids.length;go(TABS[ids[i]]||"/home")};
 const typing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))};
 addEventListener("keydown",e=>{if(document.body.classList.contains("play"))return;if(e.key==="Escape"){ctrlBack();return}if(typing())return;if(e.key==="ArrowRight"||e.key==="q"||e.key==="Q"){if(!ov.classList.contains("open")){ctrlTabs(1);e.preventDefault()}}else if(e.key==="ArrowLeft"||e.key==="e"||e.key==="E"){if(!ov.classList.contains("open")){ctrlTabs(-1);e.preventDefault()}}else if(e.key==="ArrowDown"){ctrlFocus(1);e.preventDefault()}else if(e.key==="ArrowUp"){ctrlFocus(-1);e.preventDefault()}});
@@ -113,6 +128,11 @@ const PADKEY="playlu_pad",padOn=()=>localStorage.getItem(PADKEY)!=="0";
 const applyPad=()=>{const on=padOn();document.body.classList.toggle("pad-off",!on);const b=document.getElementById("padTog");if(b){b.textContent=on?"Enabled":"Disabled";b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))}};
 const padTogEl=document.getElementById("padTog");if(padTogEl)padTogEl.onclick=()=>{localStorage.setItem(PADKEY,padOn()?"0":"1");applyPad();sfxCall("tick")};
 applyPad();
+// Controller size: slider sets --padk from 0.6 to 1.5 on this device.
+const PADKKEY="playlu_padk",padK=()=>{const v=parseFloat(localStorage.getItem(PADKKEY));return v>=.6&&v<=1.5?v:1};
+const applyPadK=()=>{const v=padK();document.documentElement.style.setProperty("--padk",String(v));const s=document.getElementById("padSize"),o=document.getElementById("padSizeV");if(s)s.value=String(Math.round(v*100));if(o)o.textContent=Math.round(v*100)+"%"};
+const padSizeEl=document.getElementById("padSize");if(padSizeEl)padSizeEl.oninput=()=>{localStorage.setItem(PADKKEY,String(padSizeEl.value/100));applyPadK()};
+applyPadK();
 const padHoldKeys={up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight",ok:" ",tri:"e",sq:"Shift"};
 const padKey=(k,down)=>{try{window.dispatchEvent(new KeyboardEvent(down?"keydown":"keyup",{key:k,bubbles:true,cancelable:true}))}catch{}};
 const padPress=(b,on)=>b&&b.classList.toggle("on",on);
