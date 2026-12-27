@@ -1,11 +1,12 @@
 // Playlu account server for Wispbyte. Node 22.5+ (node:sqlite), express only.
-// Data: playlu.db (SQLite) + images/ folder for profile pictures.
+// Data: playlu.db (SQLite). Profile pictures are saved as data URLs in users.p.
 // Short names:
-//   users(i=id, u=username, e=email, h=password hash, p=picture path, j=first time at Playlu, l=last login at Playlu)
+//   users(i=id, u=username, e=email, h=password hash, p=picture data URL, j=first time at Playlu, l=last login at Playlu)
 //   games: fixed in code, game 1 = Bonkly (GAMES), character 1 = Calcium (CHARS)
 //   game1(u=user id, p=total Bonkly playtime, s=best time, j=first time in Bonkly, l=last time in Bonkly,
 //         k1=kills with character 1 (Calcium), p1=playtime with character 1)
-//   dev(i=row, id=user id, d=device, ip=ip address, t=time)  -> device history
+//   dev(i=row, id=user id, d=device, ip=ip address, t=time)  -> signed-in devices
+//   logins(i=row, u=user id, ev='in'/'out', d=device, ip=ip address, t=time)  -> full login/logout history
 //   pending(e=email, h=password hash, c=code, x=expires, s=sent, n=tries)
 // Gmail addresses are saved without "@gmail.com" and get it back in code when read.
 // There are no login tokens and no server secret. A device is known by its IP address:
@@ -26,8 +27,6 @@ try {
 } catch {}
 
 const DB_FILE = path.join(__dirname, "playlu.db");
-const IMG_DIR = path.join(__dirname, "images");
-fs.mkdirSync(IMG_DIR, { recursive: true });
 const db = new DatabaseSync(DB_FILE);
 const GAMES = { 1: "Bonkly" };
 const CHARS = { 1: "Calcium" };
@@ -44,6 +43,14 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS dev (
     i INTEGER PRIMARY KEY AUTOINCREMENT,
     id INTEGER NOT NULL,
+    d TEXT NOT NULL DEFAULT '',
+    ip TEXT NOT NULL DEFAULT '',
+    t INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS logins (
+    i INTEGER PRIMARY KEY AUTOINCREMENT,
+    u INTEGER NOT NULL,
+    ev TEXT NOT NULL DEFAULT '',
     d TEXT NOT NULL DEFAULT '',
     ip TEXT NOT NULL DEFAULT '',
     t INTEGER NOT NULL
@@ -85,7 +92,6 @@ app.use((req, res, next) => {
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
-app.use("/images", express.static(IMG_DIR, { maxAge: "30d" }));
 
 const now = () => Math.floor(Date.now() / 1000);
 const hash = (pw, salt) => scryptSync(String(pw), salt, 32).toString("hex");
@@ -103,13 +109,11 @@ const userByEmail = (e) => q1("SELECT * FROM users WHERE e = ?", encE(e));
 const nameTaken = (name, id) => !!q1("SELECT i FROM users WHERE lower(u) = lower(?) AND i != ?", name, id);
 const isAdminEmail = (e) => e === encE(ADMIN_EMAIL);
 
-// Picture files live in images/. p in the users row is "/images/<file>".
-const rmImg = (p) => { if (p && p.startsWith("/images/")) { try { fs.unlinkSync(path.join(IMG_DIR, path.basename(p))); } catch {} } };
-const saveImg = (uid, s, oldP) => {
+// Pictures are saved in the users row as data URLs. No image folder is used.
+// Only real JPG, PNG and WebP images work. GIF, video and other files are refused.
+const saveImg = (s) => {
   s = String(s ?? "");
-  if (s === "") { rmImg(oldP); return ""; }
-  if (s.startsWith("/images/")) return s;
-  // Only real JPG, PNG and WebP images. GIF, video and other files are refused.
+  if (s === "") return "";
   const m = s.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
   if (!m) return null;
   const buf = Buffer.from(m[2], "base64");
@@ -121,10 +125,7 @@ const saveImg = (uid, s, oldP) => {
       ? buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
       : buf.length > 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP";
   if (!real) return null;
-  rmImg(oldP);
-  const name = randomBytes(12).toString("hex") + "." + ext;
-  fs.writeFileSync(path.join(IMG_DIR, name), buf);
-  return "/images/" + name;
+  return "data:image/" + m[1] + ";base64," + m[2];
 };
 
 // Device name from the browser (User-Agent), for the login history.
@@ -159,9 +160,13 @@ const devUser = (req, uid) => {
   const d = q1("SELECT id FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
   return d ? userById(d.id) : undefined;
 };
-// A login adds one history row with the device name and the IP.
-const newDev = (uid, req, extra = {}) => {
+// A real login saves this IP as a signed-in device.
+const addDev = (uid, req, extra = {}) => {
   run("INSERT INTO dev(id, d, ip, t) VALUES(?,?,?,?)", uid, extra.d || devName(req.headers["user-agent"] || ""), clientIp(req), extra.t || now());
+};
+// Every real login and logout adds one row to the full history (no limit).
+const addLog = (uid, req, ev, t) => {
+  run("INSERT INTO logins(u, ev, d, ip, t) VALUES(?,?,?,?,?)", uid, ev, devName(req.headers["user-agent"] || ""), clientIp(req), t || now());
 };
 
 db.exec(SCHEMA);
@@ -234,7 +239,8 @@ app.post("/api/verify", (req, res) => {
   const info = run("INSERT INTO users(u, e, h, p, j, l) VALUES(?,?,?,?,?,?)", "", e, v.h, "", t, t);
   const id = Number(info.lastInsertRowid);
   run("DELETE FROM pending WHERE e = ?", e);
-  newDev(id, req, { t });
+  addDev(id, req, { t });
+  addLog(id, req, "in", t);
   console.log("verify ok:", decE(e), "id", id);
   res.json(pack(userById(id), 0));
 });
@@ -246,23 +252,29 @@ app.post("/api/login", (req, res) => {
   const [salt, hex] = String(r.h || "").split(":");
   if (!salt || !hex || !same(hash(p, salt), hex)) return res.status(401).json({ error: "wrong email or password" });
   const t = now(), prev = touch(r, t);
-  newDev(r.i, req, { t });
+  addDev(r.i, req, { t });
+  addLog(r.i, req, "in", t);
   res.json(pack(userById(r.i), prev));
 });
 
 // Sign out: remove this IP from this user's device rows so the next load does not sign in again.
+// A logout is saved in the history only if a device was really signed in.
 app.post("/api/logout", (req, res) => {
-  const ip = clientIp(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0;
+  const ip = clientIp(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0, t = now();
   if (ip) {
+    const rows = id > 0
+      ? qa("SELECT DISTINCT id FROM dev WHERE id = ? AND ip = ?", id, ip)
+      : qa("SELECT DISTINCT id FROM dev WHERE ip = ?", ip);
     if (id > 0) run("DELETE FROM dev WHERE id = ? AND ip = ?", id, ip);
     else run("DELETE FROM dev WHERE ip = ?", ip);
+    for (const x of rows) if (userById(x.id)) addLog(x.id, req, "out", t);
   }
   res.json({ ok: 1 });
 });
 
-// Page load: if this IP is saved for a user, sign the device in. Also saves the load time.
+// Page load: if this IP is saved for a user, sign the device in. It only reads; it never writes history.
 app.post("/api/device", (req, res) => {
-  const ip = clientIp(req), t = now();
+  const ip = clientIp(req);
   if (!ip) return res.json(null);
   const want = Number(req.body?.id) || 0;
   const d = want > 0
@@ -270,10 +282,12 @@ app.post("/api/device", (req, res) => {
     : q1("SELECT i, id, t FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
   const r = d && userById(d.id);
   if (!r) return res.json(null);
-  const prev = r.l || 0;
-  if (t - prev > 60) touch(r, t);
-  if (t - (d.t || 0) > 60) run("INSERT INTO dev(id, d, ip, t) VALUES(?,?,?,?)", r.i, devName(req.headers["user-agent"] || ""), ip, t);
-  res.json(pack(userById(r.i), prev));
+  res.json(pack(r, r.l || 0));
+});
+
+// Full login/logout history of the signed-in user, oldest first.
+app.get("/api/me/logins", need, (req, res) => {
+  res.json({ logins: qa("SELECT ev, d, ip, t FROM logins WHERE u = ? ORDER BY i ASC", req.id).map((x) => ({ e: x.ev, d: x.d || "", ip: x.ip || "", t: x.t })) });
 });
 
 app.get("/api/me", need, (req, res) => res.json(pack(userById(req.id))));
@@ -344,7 +358,7 @@ app.put("/api/users/:id", need, (req, res) => {
   }
   if (!name) return res.status(400).json({ error: "username required" });
   if (req.body?.photo !== undefined) {
-    const np = saveImg(r.i, req.body.photo, r.p);
+    const np = saveImg(req.body.photo);
     if (np === null) return res.status(400).json({ error: "picture must be a JPG, PNG or WebP image up to 200 KB" });
     photo = np;
   }
@@ -361,7 +375,7 @@ const isAdmin = (req) => {
 
 app.get("/api/admin/users", (req, res) => {
   if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
-  res.json({ users: qa("SELECT * FROM users ORDER BY i").map((r) => ({ ...pack(r), dv: qa("SELECT d, ip, t FROM dev WHERE id = ? ORDER BY t DESC", r.i) })) });
+  res.json({ users: qa("SELECT * FROM users ORDER BY i").map((r) => ({ ...pack(r), dv: qa("SELECT ev, d, ip, t FROM logins WHERE u = ? ORDER BY i ASC", r.i) })) });
 });
 
 app.put("/api/admin/users/:id", (req, res) => {
@@ -370,8 +384,8 @@ app.put("/api/admin/users/:id", (req, res) => {
   if (!r) return res.status(404).json({ error: "not found" });
   const b = req.body || {};
   if (b.del) {
-    rmImg(r.p);
     run("DELETE FROM dev WHERE id = ?", r.i);
+    run("DELETE FROM logins WHERE u = ?", r.i);
     run("DELETE FROM game1 WHERE u = ?", r.i);
     run("DELETE FROM users WHERE i = ?", r.i);
     return res.json({ ok: 1, deleted: r.i });
@@ -390,8 +404,8 @@ app.put("/api/admin/users/:id", (req, res) => {
     if (o && o.i !== r.i) return res.status(409).json({ error: "email taken" });
   }
   if (b.i !== undefined) {
-    const np = saveImg(r.i, b.i, r.p);
-    if (np === null) return res.status(400).json({ error: "picture must be a JPG, PNG or WebP image, /images path, or empty" });
+    const np = saveImg(b.i);
+    if (np === null) return res.status(400).json({ error: "picture must be a JPG, PNG or WebP image up to 200 KB, or empty" });
     photo = np;
   }
   if (b.pw) {
@@ -416,11 +430,11 @@ var api=async function(p,o){o=o||{};o.headers={"Content-Type":"application/json"
 var a=function(s){return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var dt=function(t){return t?new Date(t*1000).toLocaleString():"-"};
 var img=function(p){if(!p)return "";var u=p.indexOf("data:")===0||p.indexOf("http")===0?p:"/"+p.replace(/^\\//,"");return '<img src="'+a(u)+'">'};
-var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x){return '<div>'+a(dt(x.t))+' - '+a(x.d||"unknown")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
+var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,i){return '<div>'+(i+1)+'. '+a(dt(x.t))+' - <span class="'+(x.ev==="out"?'':'on')+'">'+(x.ev==="out"?'logout':'login')+'</span> - '+a(x.d||"unknown")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
 function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T()}}).catch(function(){}).then(function(){location.reload()})}
 async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
 async function del(id){if(!confirm("Delete user #"+id+"?"))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});st("Deleted #"+id);load()}catch(e){st(e.message)}}
-async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Devices (IP and load history)</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
+async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Login history (device and IP)</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
 $("#bar").hidden=false;load();
 </script></body></html>`;
 app.get("/admin", (req, res) => {

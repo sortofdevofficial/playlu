@@ -197,6 +197,15 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 .ar strong{display:block;font-size:1rem;font-weight:600}
 .ar small{display:block;color:var(--mt);font-size:.82rem;margin-top:.15rem}
 .meta{margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--ln);font-family:var(--mono);font-size:.7rem;color:var(--mt);word-break:break-word}
+.lglist{display:flex;flex-direction:column;gap:.45rem;max-height:260px;overflow-y:auto}
+.lgrow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.78rem;padding:.45rem .55rem;border:1px solid var(--ln);border-radius:12px;background:rgba(255,255,255,.025)}
+.lgn{font-family:var(--mono);font-size:.68rem;color:var(--mt);min-width:1.6rem}
+.lgev{font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;padding:.12rem .4rem;border-radius:6px}
+.lgev.in{color:#4ade80;background:rgba(74,222,128,.12)}
+.lgev.out{color:#f87171;background:rgba(248,113,113,.12)}
+.lgd{font-weight:600}
+.lgi{font-family:var(--mono);font-size:.68rem;color:var(--mt)}
+.lgt{margin-left:auto;font-family:var(--mono);font-size:.66rem;color:var(--mt)}
 form{display:flex;gap:.6rem;flex-wrap:wrap}
 input{flex:1 1 160px;padding:.75rem 1rem;border:1px solid var(--ln);background:rgba(5,5,8,.6);color:var(--tx);font-family:var(--body);font-size:.9rem;border-radius:999px;-webkit-user-select:text;user-select:text;transition:border-color .18s ease,box-shadow .18s ease}
 input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
@@ -399,6 +408,10 @@ footer a:hover{color:var(--accent)}
         <div class="btns"><button class="sv" id="ub" type="submit">Save</button><button class="ob" id="skipb" type="button">Skip photo</button></div>
       </form>
     </div>
+    <div class="card" id="lgCard" hidden>
+      <div class="bl">Login history</div>
+      <div id="lgList" class="lglist"></div>
+    </div>
   </div>
 </div>
 <footer>
@@ -426,6 +439,6 @@ footer a:hover{color:var(--accent)}
 })();
 </script>
 <script src="/fx.js?v=3" defer></script>
-<script type="module" src="/c.js?v=15"></script>
+<script type="module" src="/c.js?v=16"></script>
 </body>
 </html>
