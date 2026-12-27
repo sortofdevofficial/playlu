@@ -405,3 +405,92 @@
   }, { passive: true });
   addEventListener("pointerleave", function () { reset(cur); cur = null; });
 })();
+
+// Playlu holy ambient sound (PS5 style) on the welcome screen, home and all lobby tabs. It stops inside games.
+(function () {
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  var ctx = null, master = null, on = true, started = false;
+  function build() {
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+    var comp = ctx.createDynamicsCompressor();
+    comp.connect(master);
+    // warm low drone
+    var lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 440; lp.Q.value = 0.7; lp.connect(comp);
+    var dg = ctx.createGain(); dg.gain.value = 0.5; dg.connect(lp);
+    [55, 82.41, 110.3, 164.8].forEach(function (f, i) {
+      var o = ctx.createOscillator(); o.type = i < 2 ? "sine" : "triangle"; o.frequency.value = f;
+      var g = ctx.createGain(); g.gain.value = i < 2 ? 0.3 : 0.085;
+      var l = ctx.createOscillator(); l.frequency.value = 0.05 + i * 0.037;
+      var lg = ctx.createGain(); lg.gain.value = 0.12; l.connect(lg); lg.connect(g.gain);
+      o.connect(g); g.connect(dg); o.start(); l.start();
+    });
+    // airy choir chord with slow swell
+    var pn = ctx.createBiquadFilter(); pn.type = "bandpass"; pn.frequency.value = 950; pn.Q.value = 0.5; pn.connect(comp);
+    var pg = ctx.createGain(); pg.gain.value = 0.13; pg.connect(pn);
+    [220, 329.63, 440, 554.37, 659.25, 880].forEach(function (f, i) {
+      var o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; o.detune.value = i % 2 ? 6 : -6;
+      var g = ctx.createGain(); g.gain.value = 0.06;
+      var l = ctx.createOscillator(); l.frequency.value = 0.07 + i * 0.03;
+      var lg = ctx.createGain(); lg.gain.value = 0.035; l.connect(lg); lg.connect(g.gain);
+      o.connect(g); g.connect(pg); o.start(); l.start();
+    });
+    // soft wind
+    var len = ctx.sampleRate * 3, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var ns = ctx.createBufferSource(); ns.buffer = buf; ns.loop = true;
+    var nf = ctx.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 520;
+    var ng = ctx.createGain(); ng.gain.value = 0.05;
+    ns.connect(nf); nf.connect(ng); ng.connect(comp); ns.start();
+    // far shimmer bells
+    setInterval(function () {
+      if (!ctx || ctx.state !== "running" || document.hidden || document.body.classList.contains("play") || !on) return;
+      var fs = [1174.66, 1396.91, 1760, 880, 987.77], f = fs[Math.floor(Math.random() * fs.length)];
+      var o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f;
+      var g = ctx.createGain(), t = ctx.currentTime;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.04, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+      var dl = ctx.createDelay(1); dl.delayTime.value = 0.38; var fb = ctx.createGain(); fb.gain.value = 0.42;
+      o.connect(g); g.connect(comp); g.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(comp);
+      o.start(t); o.stop(t + 3.5);
+    }, 2600);
+  }
+  function fade(v) {
+    if (!ctx || !master) return;
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(v, ctx.currentTime, 0.5);
+  }
+  function apply() { if (!ctx) return; fade(on && !document.body.classList.contains("play") ? 0.5 : 0); }
+  function start() {
+    if (started) return;
+    started = true;
+    try { build(); ctx.resume && ctx.resume(); apply(); } catch (e) {}
+  }
+  function tone(f, dur, type, vol, to) {
+    if (!ctx || !on || ctx.state !== "running" || document.body.classList.contains("play")) return;
+    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type = type || "sine"; o.frequency.setValueAtTime(f, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || 0.05, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { addEventListener(ev, start, { once: true, passive: true }); });
+  new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  document.addEventListener("visibilitychange", function () { if (!ctx) return; document.hidden ? fade(0) : apply(); });
+  window.playluSfx = {
+    tick: function () { tone(880, 0.07, "sine", 0.03, 1320); },
+    sel: function () { tone(660, 0.09, "sine", 0.04, 990); setTimeout(function () { tone(990, 0.18, "sine", 0.035, 1480); }, 70); },
+    back: function () { tone(520, 0.1, "sine", 0.035, 330); },
+    toggle: function () {
+      on = !on; start(); apply();
+      var b = document.getElementById("sndb");
+      if (b) b.textContent = on ? "Sound on" : "Sound off";
+      return on;
+    },
+    isOn: function () { return on; }
+  };
+  var sb = document.getElementById("sndb");
+  if (sb) sb.addEventListener("click", function () { window.playluSfx.toggle(); });
+})();

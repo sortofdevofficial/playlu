@@ -104,16 +104,10 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 #pvHome.active{display:flex}
 #pvHome .art{position:absolute;top:0;left:0;right:0;height:50%;background:url('/thumbnail/Bonkly.png') center/cover no-repeat;filter:brightness(.6) saturate(1.12)}
 #pvHome .art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.96) 4%,rgba(0,0,0,.55) 55%,rgba(0,0,0,.12) 100%)}
-.sheet{position:absolute;left:0;right:0;bottom:0;height:50%;background:linear-gradient(180deg,#0c0f16 0%,#080a10 100%);border-top:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;padding:0 var(--side) clamp(.9rem,2.4vh,1.6rem);z-index:2;color:var(--tx);overflow-y:auto}
-
-/* game tiles: selected cover lifts over the art */
-.tiles{display:flex;align-items:flex-end;gap:clamp(1rem,2.5vw,2.25rem);height:var(--tile);margin-top:calc(var(--tile) * -0.42);flex:0 0 auto}
-.tile{width:calc(var(--tile) * .62);height:calc(var(--tile) * .62);background:#1a1f2a center/cover no-repeat;position:relative;box-shadow:0 10px 26px rgba(0,0,0,.5);transition:transform .2s ease;flex:0 0 auto}
-.tile.sel{width:var(--tile);height:var(--tile);background-image:url('/thumbnail/Bonkly.png');box-shadow:0 26px 60px rgba(0,0,0,.55)}
-.tile.ghost{display:grid;place-items:center;background:rgba(255,255,255,.05);color:var(--mt);font-family:var(--mono);font-size:.55rem;letter-spacing:.1em;text-transform:uppercase;text-align:center;padding:.6rem;line-height:1.6;border:1px dashed rgba(255,255,255,.16)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:50%;background:linear-gradient(180deg,#0c0f16 0%,#080a10 100%);border-top:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;padding:clamp(.7rem,2vh,1.3rem) var(--side) clamp(.9rem,2.4vh,1.6rem);z-index:2;color:var(--tx);overflow-y:auto}
 
 /* title, hints, start button + white progress cards */
-.details{display:flex;align-items:stretch;gap:clamp(1rem,3vw,2.25rem);flex:1;min-height:0;margin-top:clamp(.6rem,1.8vh,1.3rem)}
+.details{display:flex;align-items:stretch;gap:clamp(1rem,3vw,2.25rem);flex:1;min-height:0}
 .left{flex:0 0 clamp(210px,22vw,292px);display:flex;flex-direction:column;justify-content:center;gap:.45rem;min-width:0}
 .greet{font-family:var(--display);font-size:.84rem;font-weight:600;line-height:1.35;color:#dbe7ff;background:rgba(90,174,255,.12);border:1px solid rgba(90,174,255,.28);border-radius:14px;padding:.45rem .8rem;width:fit-content;max-width:100%;margin-bottom:.35rem}
 .hints{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1.1rem;margin-bottom:.15rem}
@@ -179,10 +173,28 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 
 
 /* PS5 style welcome overlay */
-.wov{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:radial-gradient(900px 620px at 50% 12%,rgba(50,110,255,.4),transparent 65%),radial-gradient(720px 520px at 88% 105%,rgba(140,110,255,.24),transparent 60%),linear-gradient(160deg,#04060d 0%,#080d1c 55%,#03040a 100%);opacity:0;transition:opacity .35s ease;text-align:center;overflow:hidden}
+.wov{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:radial-gradient(900px 620px at 50% 12%,rgba(50,110,255,.32),transparent 65%),radial-gradient(720px 520px at 88% 105%,rgba(140,110,255,.22),transparent 60%),linear-gradient(160deg,rgba(4,6,13,.84) 0%,rgba(8,13,28,.78) 55%,rgba(3,4,10,.9) 100%);opacity:0;transition:opacity .35s ease;text-align:center;overflow-y:auto;overflow-x:hidden}
+.wov-orbs{position:absolute;inset:0;pointer-events:none;perspective:1200px;overflow:hidden}
+.wov-orbs i{position:absolute;left:50%;top:50%;width:min(62vw,680px);aspect-ratio:1;border-radius:50%;border:1px solid rgba(140,195,255,.22);box-shadow:0 0 60px rgba(70,140,255,.16) inset;transform:translate(-50%,-50%) rotateX(68deg) rotateZ(0deg);animation:orbSpin 26s linear infinite}
+.wov-orbs i:nth-child(2){width:min(44vw,500px);border-color:rgba(160,130,255,.26);animation-duration:19s;animation-direction:reverse;transform:translate(-50%,-50%) rotateX(74deg) rotateY(18deg)}
+.wov-orbs i:nth-child(3){width:min(28vw,330px);border-color:rgba(120,225,255,.3);animation-duration:13s}
+@keyframes orbSpin{to{transform:translate(-50%,-50%) rotateX(72deg) rotateZ(360deg)}}
 .wov::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 20%,transparent 72%);mask-image:radial-gradient(ellipse at 50% 45%,#000 20%,transparent 72%)}
 .wov.open{opacity:1}
-.wov-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:1rem;max-width:700px;animation:wovIn .6s cubic-bezier(.2,.9,.3,1.2)}
+.wov-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:1rem;max-width:700px;margin:auto;width:100%;animation:wovIn .6s cubic-bezier(.2,.9,.3,1.2)}
+.wov.full .wov-box{align-items:flex-start;max-width:1240px;text-align:left;gap:1.15rem}
+.wov-hero{display:flex;flex-direction:column;align-items:flex-start;gap:.7rem}
+.wov.full h1{font-size:clamp(2.2rem,5vw,4rem)}
+.wov-lead{color:var(--mt2);font-size:clamp(.92rem,1.2vw,1.05rem);line-height:1.55;max-width:640px}
+.wov-acts{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:.35rem}
+.wov-acts .wov-opt{width:auto;padding:.9rem 1.35rem}
+.wov-acts .wov-opt .ico:last-child{margin-left:0}
+.wov-feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;width:100%;margin-top:.25rem}
+.wov-feat{position:relative;padding:.95rem 1rem 1rem;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));backdrop-filter:blur(10px);box-shadow:0 14px 30px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.14);text-align:left;transform-style:preserve-3d;transition:transform .22s ease,border-color .2s ease,background .2s ease}
+.wov-feat:hover{transform:translateY(-3px) rotateX(5deg);border-color:rgba(150,205,255,.42);background:linear-gradient(160deg,rgba(120,170,255,.2),rgba(255,255,255,.04))}
+.wov-feat .wf-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(90,174,255,.16);border:1px solid rgba(90,174,255,.32);color:#8cc4ff;margin-bottom:.55rem}
+.wov-feat h3{font-family:var(--display);font-size:1rem;font-weight:800;letter-spacing:-.01em;color:#fff;margin-bottom:.25rem}
+.wov-feat p{font-size:.8rem;line-height:1.45;color:var(--mt2);max-width:none;text-align:left}
 @keyframes wovIn{from{opacity:0;transform:translateY(26px) scale(.94)}to{opacity:1;transform:none}}
 .wov-brand{display:flex;align-items:center;gap:.85rem}
 .wov-logo{width:76px;height:76px;border-radius:22px;object-fit:cover;background:#fff;padding:7px;box-shadow:0 0 0 1px rgba(255,255,255,.4),0 0 70px rgba(70,140,255,.75),0 18px 40px rgba(0,0,0,.55);animation:wovFloat 4.5s ease-in-out infinite}
@@ -210,6 +222,56 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 .wov-form .wov-opt{justify-content:center}
 .wov-form .wov-opt .ico:last-child{margin-left:0}
 .wov-msg{font-family:var(--mono);font-size:.72rem;min-height:1em;max-width:380px}
+
+/* Playlu 3D controller */
+:root{--padw:clamp(190px,17vw,280px)}
+.pad3d{position:fixed;right:clamp(10px,2vw,30px);bottom:clamp(12px,3vh,36px);width:var(--padw);z-index:85;pointer-events:none;-webkit-user-select:none;user-select:none;perspective:1000px}
+.pad3d-stage{position:relative;width:100%;aspect-ratio:1.62;transform-style:preserve-3d;transform:rotateX(var(--rx,26deg)) rotateY(var(--ry,-16deg));transition:transform .3s ease;animation:padFloat 7s ease-in-out infinite;filter:drop-shadow(0 22px 34px rgba(0,0,0,.55))}
+@keyframes padFloat{0%,100%{translate:0 0}50%{translate:0 -9px}}
+.pad3d-body{position:absolute;inset:9% 2% 5%;border-radius:46% 46% 42% 42%/56% 56% 44% 44%;background:linear-gradient(160deg,#eef3fb 0%,#c6d2e7 20%,#8d9ebb 54%,#586686 100%);box-shadow:inset 0 2px 2px rgba(255,255,255,.95),inset 0 -10px 18px rgba(10,16,30,.55),0 0 70px rgba(70,140,255,.3);transform-style:preserve-3d;pointer-events:none}
+.pad3d-body::before,.pad3d-body::after{content:"";position:absolute;top:36%;width:33%;height:74%;border-radius:50% 50% 46% 46%;background:linear-gradient(180deg,#a5b3cc,#566582 68%,#2b3447);box-shadow:inset 0 2px 2px rgba(255,255,255,.5),0 14px 24px rgba(0,0,0,.5);z-index:0}
+.pad3d-body::before{left:3%;transform:rotate(13deg)}
+.pad3d-body::after{right:3%;transform:rotate(-13deg)}
+.p3-touch{position:absolute;left:50%;top:11%;width:34%;height:33%;transform:translateX(-50%) translateZ(16px);border-radius:12px;background:linear-gradient(160deg,rgba(255,255,255,.82),rgba(150,195,255,.38));border:1px solid rgba(255,255,255,.85);box-shadow:0 6px 16px rgba(20,40,80,.35),inset 0 0 16px rgba(120,180,255,.55);z-index:2}
+.p3-led{position:absolute;left:50%;top:47%;width:14%;height:2px;transform:translateX(-50%) translateZ(14px);border-radius:99px;background:#7fc4ff;box-shadow:0 0 12px #7fc4ff;z-index:2}
+.pad3d [data-act]{pointer-events:auto;cursor:pointer;appearance:none;border:0;color:#eaf2ff;display:grid;place-items:center;padding:0;transition:transform .08s ease,filter .12s ease;position:absolute;z-index:3}
+.pad3d [data-act] svg{width:58%;height:58%;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.pad3d [data-act].on,.pad3d [data-act]:active{filter:brightness(1.45)}
+.p3-l1,.p3-r1{top:-5%;width:23%;height:15%;font:700 .5rem var(--mono);letter-spacing:.08em;color:#1b2436;background:linear-gradient(180deg,#f2f6fd,#b9c6dc);border-radius:12px 12px 6px 6px;box-shadow:0 4px 10px rgba(0,0,0,.4),inset 0 1px 0 #fff;transform:translateZ(8px)}
+.p3-l1{left:17%;transform:translateZ(8px) rotateX(24deg)}
+.p3-r1{right:17%;transform:translateZ(8px) rotateX(24deg)}
+.p3-l1.on,.p3-r1.on{transform:translateZ(4px) rotateX(24deg) scale(.94)}
+.p3-dpad{position:absolute;left:7%;bottom:15%;width:32%;aspect-ratio:1;transform-style:preserve-3d;z-index:3}
+.p3-f{width:43%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 28%,#3d4862,#141a27 72%);border:1px solid rgba(255,255,255,.22);box-shadow:0 4px 9px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.28);transform:translateZ(15px)}
+.p3-f.on{transform:translateZ(10px) scale(.92)}
+.p3-ftri{left:28.5%;top:0;color:#2ecf95}
+.p3-fcir{right:0;top:28.5%;color:#ff5f5f}
+.p3-fcro{left:28.5%;bottom:0;color:#4f9bff}
+.p3-fsq{left:0;top:28.5%;color:#ff5ecf}
+.p3-face{position:absolute;right:7%;bottom:15%;width:32%;aspect-ratio:1;transform-style:preserve-3d;z-index:3}
+.p3-face [data-act]{position:absolute;width:43%;aspect-ratio:1}
+.p3-d{width:38%;height:38%;border-radius:28%;background:linear-gradient(160deg,#44506c,#1b2233);border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.22);transform:translateZ(15px)}
+.p3-d.on{transform:translateZ(10px) scale(.92)}
+.p3-dup{left:31%;top:0}.p3-ddn{left:31%;bottom:0}.p3-dlf{left:0;top:31%}.p3-drt{right:0;top:31%}
+.p3-stick{position:absolute;bottom:7%;width:17%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#0d1220 0 42%,#1d2638 44% 62%,#0a0e18 64%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.12),0 6px 12px rgba(0,0,0,.5);transform:translateZ(14px);display:grid;place-items:center;z-index:3}
+.p3-stick i{width:56%;height:56%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#cbd8ef,#5a6a88 56%,#232c40);box-shadow:0 3px 8px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.7)}
+.p3-sl{left:35%}
+.p3-sr{left:53%}
+.p3-ps{position:absolute;left:50%;top:57%;width:9%;aspect-ratio:1;transform:translateX(-50%) translateZ(14px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#39445c,#10151f);border:1px solid rgba(255,255,255,.25);box-shadow:0 3px 8px rgba(0,0,0,.5)}
+.p3-ps img{width:62%;height:62%;border-radius:4px;display:block;pointer-events:none}
+.p3-ps.on{transform:translateX(-50%) translateZ(9px) scale(.92)}
+.pad3d-cap{margin-top:.35rem;text-align:center;font-family:var(--mono);font-size:.52rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mt2);text-shadow:0 2px 8px rgba(0,0,0,.8)}
+.sndb{font:600 .6rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mt2);background:none;border:1px solid var(--ln2);border-radius:999px;padding:.32rem .7rem;cursor:pointer;margin-right:.5rem;transition:color .18s ease,border-color .18s ease}
+.sndb:hover{color:#fff;border-color:rgba(255,255,255,.4)}
+@media(max-width:960px){.wov-feats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.pad3d{display:none}}
+@media(min-width:761px){
+  header{padding-right:calc(var(--padw) + 46px)}
+  .sheet{padding-right:calc(var(--padw) + 46px)}
+  .pv-body{padding-right:calc(var(--padw) + 46px)}
+  footer{padding-right:calc(var(--padw) + 46px)}
+  .wov.full{padding-right:calc(var(--padw) + 46px)}
+}
 
 /* settings tile */
 .panel{background:var(--sf);border:1px solid var(--ln);border-radius:var(--r2);padding:1.6rem;display:flex;flex-direction:column;gap:.9rem;backdrop-filter:blur(10px);transition:border-color .2s ease,background .2s ease;width:100%;max-width:720px}
@@ -322,7 +384,6 @@ footer a:hover{color:var(--accent)}
   .pv-head{padding-top:8.2rem}
   #pvHome .art{height:46%}
   .sheet{height:54%;padding:0 var(--px) .8rem;overflow-y:auto}
-  .tiles{display:none}
   .details{flex-direction:column;gap:.8rem;margin-top:1rem}
   .left{flex:0 0 auto;justify-content:flex-start}
   #pvHome h1{font-size:2.4rem}
@@ -337,7 +398,6 @@ footer a:hover{color:var(--accent)}
   .hints-f{gap:.8rem}
 }
 @media(max-height:700px){
-  .tile.ghost{display:none}
   .pcard .pi{width:26px;height:26px}
   .pcard{padding:.65rem .8rem}
   .hints-f span{padding:0}
@@ -367,10 +427,6 @@ footer a:hover{color:var(--accent)}
   <section class="pv active" id="pvHome">
     <div class="art"></div>
     <div class="sheet">
-      <div class="tiles" aria-hidden="true">
-        <div class="tile sel"></div>
-        <div class="tile ghost">More games<br/>soon</div>
-      </div>
       <div class="details">
         <div class="left">
           <div id="greet" class="greet" hidden></div>
@@ -456,7 +512,34 @@ footer a:hover{color:var(--accent)}
   </div>
 </div>
 <div class="wov" id="wov" hidden role="dialog" aria-modal="true">
+  <div class="wov-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="wov-box" id="wovBox"></div>
+</div>
+<div class="pad3d" id="pad3d" aria-label="Playlu 3D controller">
+  <div class="pad3d-stage">
+    <div class="pad3d-body">
+      <span class="p3-touch"></span>
+      <span class="p3-led"></span>
+      <button class="p3-btn p3-l1" data-act="l1" type="button" aria-label="Previous tab">L1</button>
+      <button class="p3-btn p3-r1" data-act="r1" type="button" aria-label="Next tab">R1</button>
+      <div class="p3-dpad">
+        <button class="p3-btn p3-d p3-dup" data-act="up" type="button" aria-label="Up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button class="p3-btn p3-d p3-ddn" data-act="down" type="button" aria-label="Down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="p3-btn p3-d p3-dlf" data-act="left" type="button" aria-label="Left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="p3-btn p3-d p3-drt" data-act="right" type="button" aria-label="Right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+      <div class="p3-face">
+        <button class="p3-btn p3-f p3-ftri" data-act="tri" type="button" aria-label="Interact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 5l8 14H4z"/></svg></button>
+        <button class="p3-btn p3-f p3-fcir" data-act="back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="8"/></svg></button>
+        <button class="p3-btn p3-f p3-fcro" data-act="ok" type="button" aria-label="Select"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <button class="p3-btn p3-f p3-fsq" data-act="sq" type="button" aria-label="Dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+      </div>
+      <span class="p3-stick p3-sl"><i></i></span>
+      <span class="p3-stick p3-sr"><i></i></span>
+      <button class="p3-ps" data-act="home" type="button" aria-label="Home"><img src="/favicon.png" alt=""/></button>
+    </div>
+  </div>
+  <div class="pad3d-cap">Playlu Pad · Arrows move · Cross select · Circle back</div>
 </div>
 <footer>
   <div class="hints-f" aria-hidden="true">
@@ -465,7 +548,7 @@ footer a:hover{color:var(--accent)}
     <span><svg class="g pink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>Account</span>
     <span><svg class="g green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 5l8 14H4z"/></svg>Settings</span>
   </div>
-  <span class="credit"><img src="/favicon.png" alt="" width="16" height="16"/>Playlu · Made by <a href="https://sortofdev.vercel.app" target="_blank" rel="noopener">sortofdev</a></span>
+  <span class="credit"><button class="sndb" id="sndb" type="button">Sound on</button><img src="/favicon.png" alt="" width="16" height="16"/>Playlu · Made by <a href="https://sortofdev.vercel.app" target="_blank" rel="noopener">sortofdev</a></span>
 </footer>
 <script>
 (function(){
@@ -482,7 +565,7 @@ footer a:hover{color:var(--accent)}
   if(q("hLb"))q("hLb").addEventListener("click",function(){show("pvLb")});
 })();
 </script>
-<script src="/fx.js?v=4" defer></script>
-<script type="module" src="/c.js?v=19"></script>
+<script src="/fx.js?v=5" defer></script>
+<script type="module" src="/c.js?v=20"></script>
 </body>
 </html>

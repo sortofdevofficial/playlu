@@ -51,7 +51,8 @@ let wEmail="",wPass="";
 const wovMsg=(m,c="")=>{const el=document.getElementById("wovMsg");if(el){el.textContent=m;el.className="wov-msg "+c}};
 const WOV_BRAND=`<div class="wov-brand"><img class="wov-logo" src="/favicon.png" alt="Playlu"/><span class="wov-word">Playlu</span></div>`;
 let wovMode="";
-const showWelcome=(mode,name)=>{wovMode=mode||"start";const nm=esc(name||"");
+const WOV_FEATS=[["gamepad","Bonkly","Free horde survival in your browser. Jump, dash, pick upgrades, open chests and beat the boss."],["activity","Saved progress","Playtime, kills, best time and saves stay on your account. Sign in on any device and continue."],["timer","Leaderboards","Compare best time, kills and playtime with every player on Playlu."],["users","Players","Open any profile to see avatars, join dates and game stats."],["discord","Community","Join the Discord server and see who is online right now."],["gamepad","Playlu Pad","Use the 3D controller on the right, your keyboard or a real gamepad."]];
+const showWelcome=(mode,name)=>{wovMode=mode||"start";const nm=esc(name||"");wovEl.classList.toggle("full",wovMode==="start");
   if(mode==="fin"){wovBox.innerHTML=`${WOV_BRAND}<div class="wov-kicker">You are all set</div><h1>Welcome to Playlu<b>${nm}</b></h1><p>Your profile is ready. Have fun in Bonkly!</p><div class="wov-list"><button class="wov-opt pri" type="button" id="wovGo">${ico("arrow")}Let us go</button><button class="wov-opt sec" type="button" id="wovEdit">${ico("user")}Edit profile</button></div><div class="wov-ps"><svg class="g blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>Enter to start</div>`;
     wovBox.querySelector("#wovGo").onclick=wovClose;wovBox.querySelector("#wovEdit").onclick=wovSettings;
   }else if(mode==="profile"){wovBox.innerHTML=`${WOV_BRAND}<div class="wov-kicker">Step 2 of 2</div><h1>Customize your profile</h1><p>Pick a username and an optional picture. A username is required to play.</p><div class="wov-list"><button class="wov-opt pri" type="button" id="wovCustom">${ico("user")}Customize profile${ico("arrow")}</button></div><div class="wov-ps"><svg class="g blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>Enter to customize</div>`;
@@ -65,7 +66,7 @@ const showWelcome=(mode,name)=>{wovMode=mode||"start";const nm=esc(name||"");
   }else if(mode==="signin"){wovBox.innerHTML=`${WOV_BRAND}<div class="wov-kicker">Welcome back</div><h1>Sign in</h1><p>Enter your email and password.</p><form class="wov-form" id="wSignin" novalidate><input id="wEmailIn" type="email" placeholder="Email" autocomplete="email"/><input id="wPassIn" type="password" placeholder="Password" autocomplete="current-password"/><button class="wov-opt pri" type="submit" id="wSubmit">${ico("arrow")}Sign in${ico("arrow")}</button><button class="wov-opt gh" type="button" id="wToSignup">Create account</button></form><p class="wov-msg" id="wovMsg"></p>`;
     document.getElementById("wSignin").onsubmit=async e=>{e.preventDefault();const em=document.getElementById("wEmailIn").value.trim().toLowerCase(),pw=document.getElementById("wPassIn").value;if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return wovMsg("Enter a valid email.","er");if(!pw)return wovMsg("Enter your password.","er");const b=document.getElementById("wSubmit");b.disabled=1;try{const r=await api("/api/login",{method:"POST",body:JSON.stringify({email:em,pass:pw})});localStorage.setItem(UID,r.i);u=r;k=r.i;signPhoto=null;pfs.textContent="";showUser(r);await afterAuth();af.reset();setMode(0);ov.classList.remove("open");if(r.u){say("Signed in.","ok");wovMode="";wovClose()}else{showWelcome("profile","")}}catch(err){wovMsg(err.message||"err","er")}b.disabled=0};
     document.getElementById("wToSignup").onclick=()=>showWelcome("signup");
-  }else{wovBox.innerHTML=`${WOV_BRAND}<div class="wov-kicker">${nm?"Welcome back · "+nm:"Bonkly · Free to play"}</div><h1>Welcome to Playlu</h1><p>${nm?"Good to see you again.":"Create your account to save your progress, join the leaderboard and play Bonkly."}</p><div class="wov-list"><button class="wov-opt pri" type="button" id="wovCreate">${ico("user")}Create account${ico("arrow")}</button><button class="wov-opt sec" type="button" id="wovSignin">${ico("arrow")}I have an account</button></div><div class="wov-ps"><svg class="g pink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>Enter to create account</div>`;
+  }else{const feats=WOV_FEATS.map(([ic,t,d])=>`<article class="wov-feat"><span class="wf-ico">${ico(ic,18)}</span><h3>${t}</h3><p>${d}</p></article>`).join("");wovBox.innerHTML=`<div class="wov-hero">${WOV_BRAND}<div class="wov-kicker">${nm?"Welcome back · "+nm:"Playlu · Free to play"}</div><h1>Welcome to <b>Playlu</b></h1><p class="wov-lead">${nm?"Good to see you again. Pick up where you left off.":"Play Bonkly, save your progress, climb the leaderboards and meet the community. Create an account to start."}</p><div class="wov-acts"><button class="wov-opt pri" type="button" id="wovCreate">${ico("user")}Create account${ico("arrow")}</button><button class="wov-opt sec" type="button" id="wovSignin">${ico("arrow")}I have an account</button></div><div class="wov-ps"><svg class="g pink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>Enter to create account</div></div><div class="wov-feats">${feats}</div>`;
     wovBox.querySelector("#wovCreate").onclick=()=>showWelcome("signup");wovBox.querySelector("#wovSignin").onclick=()=>showWelcome("signin");
   }
   wovOpen();addEventListener("keydown",wovKey);
@@ -82,8 +83,48 @@ const ctrlTabs=d=>{if(ov.classList.contains("open")||(wovEl&&!wovEl.hidden))retu
 const typing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))};
 addEventListener("keydown",e=>{if(document.body.classList.contains("play"))return;if(e.key==="Escape"){ctrlBack();return}if(typing())return;if(e.key==="ArrowRight"||e.key==="q"||e.key==="Q"){if(!ov.classList.contains("open")){ctrlTabs(1);e.preventDefault()}}else if(e.key==="ArrowLeft"||e.key==="e"||e.key==="E"){if(!ov.classList.contains("open")){ctrlTabs(-1);e.preventDefault()}}else if(e.key==="ArrowDown"){ctrlFocus(1);e.preventDefault()}else if(e.key==="ArrowUp"){ctrlFocus(-1);e.preventDefault()}});
 const padPrev={};
-const padLoop=()=>{requestAnimationFrame(padLoop);if(document.hidden||document.body.classList.contains("play")||!navigator.getGamepads)return;let pads=[];try{pads=navigator.getGamepads()||[]}catch{return}for(const p of pads){if(!p)continue;const b=i=>!!(p.buttons[i]&&(p.buttons[i].pressed||p.buttons[i].value>0.5)),ax=p.axes[0]||0,ay=p.axes[1]||0,edge=(k,on)=>{const w=!!padPrev[k];padPrev[k]=on;return on&&!w};if(edge("l",b(4)||ax<-0.6))ctrlTabs(-1);if(edge("r",b(5)||ax>0.6))ctrlTabs(1);if(edge("u",b(12)||ay<-0.6))ctrlFocus(-1);if(edge("d",b(13)||ay>0.6))ctrlFocus(1);if(edge("a",b(0)))ctrlAct();if(edge("b",b(1)))ctrlBack()}};
+const padLoop=()=>{requestAnimationFrame(padLoop);if(document.hidden||document.body.classList.contains("play")||!navigator.getGamepads)return;let pads=[];try{pads=navigator.getGamepads()||[]}catch{return}for(const p of pads){if(!p)continue;const b=i=>!!(p.buttons[i]&&(p.buttons[i].pressed||p.buttons[i].value>0.5)),ax=p.axes[0]||0,ay=p.axes[1]||0,edge=(k,on)=>{const w=!!padPrev[k];padPrev[k]=on;return on&&!w};if(edge("l",b(4)||ax<-0.6)){ctrlTabs(-1);padFlash("l1")}if(edge("r",b(5)||ax>0.6)){ctrlTabs(1);padFlash("r1")}if(edge("u",b(12)||ay<-0.6)){ctrlFocus(-1);padFlash("up")}if(edge("d",b(13)||ay>0.6)){ctrlFocus(1);padFlash("down")}if(edge("a",b(0))){ctrlAct();padFlash("ok")}if(edge("b",b(1))){ctrlBack();padFlash("back")}}};
 padLoop();
+// 3D Playlu Pad: on-screen controller. It drives the UI and sends keys to Bonkly.
+const padEl=document.getElementById("pad3d"),playMode=()=>document.body.classList.contains("play");
+const sfxCall=n=>{const s=window.playluSfx;if(s&&s[n])s[n]()};
+const padHoldKeys={up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight",ok:" ",tri:"e",sq:"Shift"};
+const padKey=(k,down)=>{try{window.dispatchEvent(new KeyboardEvent(down?"keydown":"keyup",{key:k,bubbles:true,cancelable:true}))}catch{}};
+const padPress=(b,on)=>b&&b.classList.toggle("on",on);
+const padByName=a=>padEl?padEl.querySelector(`[data-act="${a}"]`):null;
+const padFlash=a=>{const b=padByName(a);if(!b)return;padPress(b,!0);setTimeout(()=>padPress(b,!1),140)};
+const padAct=a=>{
+  if(a==="up")ctrlFocus(-1);
+  else if(a==="down")ctrlFocus(1);
+  else if(a==="left"){if(ov.classList.contains("open")||(wovEl&&!wovEl.hidden))ctrlFocus(-1);else ctrlTabs(-1)}
+  else if(a==="right"){if(ov.classList.contains("open")||(wovEl&&!wovEl.hidden))ctrlFocus(1);else ctrlTabs(1)}
+  else if(a==="ok"){ctrlAct();sfxCall("sel")}
+  else if(a==="back"){ctrlBack();sfxCall("back")}
+  else if(a==="l1")ctrlTabs(-1);
+  else if(a==="r1")ctrlTabs(1);
+  else if(a==="home")goHome();
+  else if(a==="tri")ctrlAct();
+  else if(a==="sq")ctrlBack();
+  sfxCall("tick");
+};
+if(padEl){
+  padEl.querySelectorAll("[data-act]").forEach(b=>{
+    const a=b.dataset.act;
+    const up=()=>{padPress(b,!1);if(playMode()&&padHoldKeys[a])padKey(padHoldKeys[a],!1)};
+    b.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();padPress(b,!0);
+      if(playMode()){
+        if(padHoldKeys[a])padKey(padHoldKeys[a],!0);
+        else if(a==="back"){padKey("Escape",!0);setTimeout(()=>padKey("Escape",!1),60)}
+        else if(a==="r1"){padKey("1",!0);padKey("1",!1)}
+        sfxCall("tick");
+      }else padAct(a);
+    });
+    b.addEventListener("pointerup",up);b.addEventListener("pointerleave",up);b.addEventListener("pointercancel",up);
+    b.addEventListener("click",e=>{if(e.detail!==0)return;padPress(b,!0);setTimeout(()=>padPress(b,!1),140);if(playMode()){if(a==="back"){padKey("Escape",!0);padKey("Escape",!1)}else if(a==="tri"){padKey("e",!0);padKey("e",!1)}else padAct(a)}else padAct(a)});
+  });
+  addEventListener("pointermove",e=>{const r=padEl.getBoundingClientRect(),dx=(e.clientX-(r.left+r.width/2))/innerWidth,dy=(e.clientY-(r.top+r.height/2))/innerHeight;padEl.style.setProperty("--ry",(-16+dx*46).toFixed(1)+"deg");padEl.style.setProperty("--rx",(26-dy*34).toFixed(1)+"deg")},{passive:true});
+}
+addEventListener("keydown",e=>{const m={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",Enter:"ok",Escape:"back",q:"l1",e:"r1"}[e.key];if(!m)return;const t=e.target&&e.target.tagName;if(t==="INPUT"||t==="TEXTAREA")return;padFlash(m)},{passive:true});
 // Keep the mouse menu and image copy/drag off the site.
 document.addEventListener("contextmenu",e=>{if(e.target&&e.target.closest&&e.target.closest("input,textarea"))return;e.preventDefault()});
 document.addEventListener("dragstart",e=>{if(e.target&&e.target.tagName==="IMG")e.preventDefault()});
