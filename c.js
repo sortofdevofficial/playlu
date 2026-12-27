@@ -1,6 +1,6 @@
 let mountBonkly=null;const loadMountBonkly=()=>mountBonkly||(mountBonkly=import("/game/Bonkly/game.js").then(m=>m.mountBonkly));
 const [clk,ab,pb,gtb,lobby,playView,pv,gd,homeBtn,exitPlay,userChip,homeStats,hu,av,at,as,md,inb,oub,uf,ui,ub,st,thImg,af,ai,ap,pf,pfs,skipb,mb,ac,accOut,accIn,unCard,uct,admLink,wovEl,wovBox]=["clk","ov","ab","cb","pb","gtb","lobby","playView","profileView","gd","homeBtn","exitPlay","userChip","homeStats","hu","av","at","as","md","inb","oub","uf","ui","ub","st","thImg","af","ai","ap","pf","pfs","skipb","mb","ac","accOut","accIn","unCard","uct","admLink","wov","wovBox"].map(id=>document.getElementById(id));
-const API="https://data.wisp.uno",UID="playlu_uid",uid=()=>Number(localStorage.getItem(UID))||0,api=async(p,o={},a=false)=>{const h={...(o.headers||{})};if(o.body)h["Content-Type"]="application/json";if(a&&uid())h["x-uid"]=String(uid());const r=await fetch(API+p,{...o,headers:h}),j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||"HTTP "+r.status);e.status=r.status;if(r.status===401&&a)resetUser();throw e}return j};
+const API="https://data.wisp.uno",UID="playlu_uid",DEVKEY="playlu_dev",devKey=()=>{let v=localStorage.getItem(DEVKEY);if(!/^[a-f0-9]{32}$/.test(v||"")){const a=new Uint8Array(16);crypto.getRandomValues(a);v=[...a].map(b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(DEVKEY,v)}return v},uid=()=>Number(localStorage.getItem(UID))||0,api=async(p,o={},a=false)=>{const h={...(o.headers||{})};h["x-dev"]=devKey();if(o.body)h["Content-Type"]="application/json";if(a&&uid())h["x-uid"]=String(uid());const r=await fetch(API+p,{...o,headers:h}),j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||"HTTP "+r.status);e.status=r.status;if(r.status===401&&a)resetUser();throw e}return j};
 let u=null,k=null,mounted=0,openAt=0,bestS=0,joined=0,pt=0,signMode=0,signPhoto=null,vEmail="",pend={p:0,k:0,s:0},booting=!!uid(),stats={p:0,k:0,s:0,f:0,l:0};
 const ready=()=>!!(u&&k&&u.u),openAcc=msg=>{go("/settings");msg&&say(msg,"er")};
 const IMG_OK=["image/jpeg","image/png","image/webp"],cleanName=s=>String(s||"").replace(/[^a-zA-Z0-9_]/g,"").slice(0,18);
@@ -53,7 +53,7 @@ const openCrop=async f=>{try{const url=await new Promise((r,j)=>{const fr=new Fi
 pf.onchange=()=>{const f=pf.files?.[0];if(!f)return;if(!IMG_OK.includes(f.type)){pf.value="";return say("Only JPG, PNG or WebP pictures work.","er")}openCrop(f);pf.value=""};
 // Presence: save online or offline in users, realtime.
 let presUid=0,presState=-1;
-const pres=(on)=>{const id=Number(k)||0;if(!id)return;const s=on?1:0;if(!s&&presUid===id&&presState===0)return;presUid=id;presState=s;fetch(API+"/api/presence",{method:"POST",headers:{"Content-Type":"application/json","x-uid":String(id)},body:JSON.stringify({id,online:s}),keepalive:!s}).catch(()=>{})};
+const pres=(on)=>{const id=Number(k)||0;if(!id)return;const s=on?1:0;if(!s&&presUid===id&&presState===0)return;presUid=id;presState=s;fetch(API+"/api/presence",{method:"POST",headers:{"Content-Type":"application/json","x-uid":String(id),"x-dev":devKey()},body:JSON.stringify({id,online:s}),keepalive:!s}).catch(()=>{})};
 setInterval(()=>{if(!document.hidden)pres(1)},15000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pres(0);else pres(1)});
 addEventListener("pagehide",()=>pres(0));

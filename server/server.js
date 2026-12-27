@@ -5,11 +5,13 @@
 //   games: fixed in code, game 1 = Bonkly (GAMES), character 1 = Calcium (CHARS)
 //   game1(u=user id, p=total Bonkly playtime, s=best time, j=first time in Bonkly, l=last time in Bonkly,
 //         k1=kills with character 1 (Calcium), p1=playtime with character 1)
-//   dev(i=row, id=user id, d=device, ip=ip address, t=time)  -> signed-in devices
+//   dev(i=row, id=user id, d=device, ip=ip address, k=browser device key, t=time)  -> signed-in devices
 //   pending(e=email, h=password hash, c=code, x=expires, s=sent, n=tries)
 // Gmail addresses are saved without "@gmail.com" and get it back in code when read.
-// There are no login tokens and no server secret. A device is known by its IP address:
-// if this IP is saved in dev for a user, the page loads that user.
+// There are no login tokens and no server secret. A device is known by its IP address
+// and a random browser key made in the page and kept in localStorage (x-dev header).
+// If this IP and this browser key are saved in dev for a user, the page loads that user.
+// Two browsers on the same IP have different keys, so they do not share a login.
 const express = require("express");
 const { randomBytes, randomInt, scryptSync, timingSafeEqual } = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
@@ -45,6 +47,7 @@ const SCHEMA = `
     id INTEGER NOT NULL,
     d TEXT NOT NULL DEFAULT '',
     ip TEXT NOT NULL DEFAULT '',
+    k TEXT NOT NULL DEFAULT '',
     t INTEGER NOT NULL
   );
   CREATE TABLE IF NOT EXISTS pending (
@@ -79,7 +82,7 @@ app.set("trust proxy", true);
 app.use(express.json({ limit: "300kb" }));
 app.use((req, res, next) => {
   res.set("Access-Control-Allow-Origin", "*");
-  res.set("Access-Control-Allow-Headers", "Content-Type, x-uid, x-admin-key");
+  res.set("Access-Control-Allow-Headers", "Content-Type, x-uid, x-dev, x-admin-key");
   res.set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -139,27 +142,42 @@ const clientIp = (req) => {
   const raw = String(req.ip || req.socket?.remoteAddress || "");
   return raw.replace(/^::ffff:/, "").split(",")[0].trim();
 };
-// Find the user saved for this IP. With uid, only that user is checked (two users can share one IP).
+// Browser device key from the page (localStorage), sent as x-dev. No key means no device login.
+const devKey = (req) => String(req.headers["x-dev"] || "").trim().replace(/[^a-f0-9]/gi, "").slice(0, 64);
+// Find the user saved for this IP and browser key. With uid, only that user is checked (two users can share one IP).
 const devUser = (req, uid) => {
-  const ip = clientIp(req);
-  if (!ip) return undefined;
+  const ip = clientIp(req), dk = devKey(req);
+  if (!ip || !dk) return undefined;
   if (uid !== undefined && uid !== null && uid !== "") {
     const id = Number(uid);
     if (!Number.isInteger(id) || id < 1) return undefined;
-    const d = q1("SELECT i FROM dev WHERE id = ? AND ip = ? ORDER BY t DESC, i DESC LIMIT 1", id, ip);
+    const d = q1("SELECT i FROM dev WHERE id = ? AND ip = ? AND k = ? ORDER BY t DESC, i DESC LIMIT 1", id, ip, dk);
     return d ? userById(id) : undefined;
   }
-  const d = q1("SELECT id FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
+  const d = q1("SELECT id FROM dev WHERE ip = ? AND k = ? ORDER BY t DESC, i DESC LIMIT 1", ip, dk);
   return d ? userById(d.id) : undefined;
 };
-// A real login saves this IP as a signed-in device.
+// Admin page is served on the data host (other origin), so it has no browser key from the site.
+// It may still open for the admin account when the admin is already signed in from this IP.
+const devAdmin = (req, uid) => {
+  const ip = clientIp(req), id = Number(uid) || 0;
+  if (!ip || id < 1) return undefined;
+  const d = q1("SELECT i FROM dev WHERE id = ? AND ip = ? ORDER BY t DESC, i DESC LIMIT 1", id, ip);
+  const r = d && userById(d.id);
+  return r && isAdminEmail(r.e) ? r : undefined;
+};
+// A real login saves this IP and browser key as a signed-in device.
 const addDev = (uid, req, extra = {}) => {
-  run("INSERT INTO dev(id, d, ip, t) VALUES(?,?,?,?)", uid, extra.d || devName(req.headers["user-agent"] || ""), clientIp(req), extra.t || now());
+  const ip = clientIp(req), dk = devKey(req);
+  if (!dk) return;
+  run("DELETE FROM dev WHERE id = ? AND ip = ? AND k = ?", uid, ip, dk);
+  run("INSERT INTO dev(id, d, ip, k, t) VALUES(?,?,?,?,?)", uid, extra.d || devName(req.headers["user-agent"] || ""), ip, dk, extra.t || now());
 };
 
 db.exec(SCHEMA);
-// Small column check for older databases: users.o = online now (1) or offline (0).
+// Small column checks for older databases: users.o = online now (1) or offline (0); dev.k = browser device key.
 try { db.exec("ALTER TABLE users ADD COLUMN o INTEGER NOT NULL DEFAULT 0"); } catch {}
+try { db.exec("ALTER TABLE dev ADD COLUMN k TEXT NOT NULL DEFAULT ''"); } catch {}
 
 function need(req, res, next) {
   const r = devUser(req, req.headers["x-uid"]);
@@ -245,31 +263,36 @@ app.post("/api/login", (req, res) => {
   res.json(pack(userById(r.i), prev));
 });
 
-// Sign out: remove this IP from this user's device rows so the next load does not sign in again.
+// Sign out: remove this browser from this user's device rows so the next load does not sign in again.
+// With a browser key, only that browser is removed. Other browsers on the same IP stay signed in as other users.
 app.post("/api/logout", (req, res) => {
-  const ip = clientIp(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0;
+  const ip = clientIp(req), dk = devKey(req), id = Number(req.headers["x-uid"] || req.body?.id) || 0;
   if (ip) {
-    if (id > 0) {
+    if (dk) {
+      if (id > 0) {
+        run("DELETE FROM dev WHERE id = ? AND ip = ? AND k = ?", id, ip, dk);
+        if (!q1("SELECT i FROM dev WHERE id = ? LIMIT 1", id)) run("UPDATE users SET o = 0 WHERE i = ?", id);
+      } else {
+        const d = q1("SELECT id FROM dev WHERE ip = ? AND k = ? ORDER BY t DESC, i DESC LIMIT 1", ip, dk);
+        run("DELETE FROM dev WHERE ip = ? AND k = ?", ip, dk);
+        if (d && !q1("SELECT i FROM dev WHERE id = ? LIMIT 1", d.id)) run("UPDATE users SET o = 0 WHERE i = ?", d.id);
+      }
+    } else if (id > 0) {
+      // Admin page on the data host has no browser key: remove this IP for that user as before.
       run("DELETE FROM dev WHERE id = ? AND ip = ?", id, ip);
       if (!q1("SELECT i FROM dev WHERE id = ? LIMIT 1", id)) run("UPDATE users SET o = 0 WHERE i = ?", id);
-    } else {
-      const d = q1("SELECT id FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
-      run("DELETE FROM dev WHERE ip = ?", ip);
-      if (d && !q1("SELECT i FROM dev WHERE id = ? LIMIT 1", d.id)) run("UPDATE users SET o = 0 WHERE i = ?", d.id);
     }
   }
   res.json({ ok: 1 });
 });
 
-// Page load: if this IP is saved for a user, sign the device in.
+// Page load: sign the device in only if this IP and this browser key are saved for the user in the page.
+// No key or no saved user id means no login (another browser on the same IP does not get in).
 // The old last-seen time (l) is returned as pl so the page can say how long the player was away.
 app.post("/api/device", (req, res) => {
-  const ip = clientIp(req);
-  if (!ip) return res.json(null);
-  const want = Number(req.body?.id) || 0;
-  const d = want > 0
-    ? q1("SELECT i, id, t FROM dev WHERE id = ? AND ip = ? ORDER BY t DESC, i DESC LIMIT 1", want, ip)
-    : q1("SELECT id FROM dev WHERE ip = ? ORDER BY t DESC, i DESC LIMIT 1", ip);
+  const ip = clientIp(req), dk = devKey(req), want = Number(req.body?.id) || 0;
+  if (!ip || !dk || want < 1) return res.json(null);
+  const d = q1("SELECT id FROM dev WHERE id = ? AND ip = ? AND k = ? ORDER BY t DESC, i DESC LIMIT 1", want, ip, dk);
   const r = d && userById(d.id);
   if (!r) return res.json(null);
   const prev = touch(r, now());
@@ -369,7 +392,7 @@ app.put("/api/users/:id", need, (req, res) => {
 // ---- Admin: the ADMIN_EMAIL account (signed in with its Playlu password) can open /admin and edit data. ----
 const isAdmin = (req) => {
   if (ADMIN_KEY && String(req.headers["x-admin-key"] || "") === ADMIN_KEY) return true;
-  const r = devUser(req, req.headers["x-uid"]);
+  const r = devUser(req, req.headers["x-uid"]) || devAdmin(req, req.headers["x-uid"]);
   return !!(r && isAdminEmail(r.e));
 };
 
@@ -437,7 +460,7 @@ async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h
 $("#bar").hidden=false;load();
 </script></body></html>`;
 app.get("/admin", (req, res) => {
-  const r = devUser(req, req.headers["x-uid"]);
+  const r = devUser(req, req.headers["x-uid"]) || devAdmin(req, req.headers["x-uid"]);
   if (!r || !isAdminEmail(r.e)) return res.status(404).type("text").send("not found");
   res.type("html").send(ADMIN_PAGE.replace("__UID__", String(r.i)));
 });
