@@ -52,7 +52,7 @@ skipb.onclick=()=>{signPhoto="";pfs.textContent="";pf.value="";ub.click()};
 const wovClose=()=>{wovEl.classList.remove("open");document.body.classList.remove("wov-on");removeEventListener("keydown",wovKey);setTimeout(()=>{if(!wovEl.classList.contains("open"))wovEl.hidden=!0},360)};
 const wovOpen=()=>{wovEl.hidden=!1;document.body.classList.add("wov-on");requestAnimationFrame(()=>wovEl.classList.add("open"));const f=wovBox.querySelector("input")||wovBox.querySelector(".pri");f&&f.focus()};
 const wovKey=e=>{if(e.key!=="Enter")return;const t=e.target&&e.target.tagName;if(t==="BUTTON"||t==="INPUT")return;const b=wovBox.querySelector(".pri");if(b){e.preventDefault();b.click()}};
-const wovSettings=()=>{wovClose();ov.classList.add("open");unCard.hidden=!0;say(u&&u.u?"":"USERNAME IS REQUIRED",u&&u.u?"":"er");ui.focus();ui.select&&ui.select()};
+const wovSettings=()=>{wovClose();ov.classList.add("open");unCard.hidden=!(u&&k);say(u&&u.u?"":"USERNAME IS REQUIRED",u&&u.u?"":"er");ui.focus();ui.select&&ui.select()};
 let wEmail="",wPass="";
 const wovMsg=(m,c="")=>{const el=document.getElementById("wovMsg");if(el){el.textContent=m;el.className="wov-msg "+c}};
 const WOV_BRAND=`<div class="wov-brand"><img class="wov-logo" src="/favicon.png" alt="Playlu"/><span class="wov-word">Playlu</span></div>`;
