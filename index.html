@@ -182,19 +182,15 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 .wov::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 20%,transparent 72%);mask-image:radial-gradient(ellipse at 50% 45%,#000 20%,transparent 72%)}
 .wov.open{opacity:1}
 .wov-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:1rem;max-width:700px;margin:auto;width:100%;animation:wovIn .6s cubic-bezier(.2,.9,.3,1.2)}
-.wov.full .wov-box{align-items:flex-start;max-width:1240px;text-align:left;gap:1.15rem}
-.wov-hero{display:flex;flex-direction:column;align-items:flex-start;gap:.7rem}
-.wov.full h1{font-size:clamp(2.2rem,5vw,4rem)}
-.wov-lead{color:var(--mt2);font-size:clamp(.92rem,1.2vw,1.05rem);line-height:1.55;max-width:640px}
-.wov-acts{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:.35rem}
-.wov-acts .wov-opt{width:auto;padding:.9rem 1.35rem}
+.wov.full .wov-box{align-items:flex-start;justify-content:center;max-width:100%;min-height:100%;text-align:left;gap:1.1rem}
+.wov-hero{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:.9rem;flex:1;width:100%}
+.wov.full h1{font-size:clamp(2.6rem,8.4vw,7.5rem);line-height:.95}
+.wov.full h1 b{font-size:clamp(3rem,10.4vw,9.2rem)}
+.wov.full .wov-brand{margin-bottom:.4rem}
+.wov-lead{color:var(--mt2);font-size:clamp(.98rem,1.7vw,1.5rem);line-height:1.5;max-width:100%;width:100%}
+.wov-acts{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:.6rem}
+.wov-acts .wov-opt{width:auto;padding:1rem 1.7rem;font-size:clamp(.95rem,1.2vw,1.1rem)}
 .wov-acts .wov-opt .ico:last-child{margin-left:0}
-.wov-feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;width:100%;margin-top:.25rem}
-.wov-feat{position:relative;padding:.95rem 1rem 1rem;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));backdrop-filter:blur(10px);box-shadow:0 14px 30px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.14);text-align:left;transform-style:preserve-3d;transition:transform .22s ease,border-color .2s ease,background .2s ease}
-.wov-feat:hover{transform:translateY(-3px) rotateX(5deg);border-color:rgba(150,205,255,.42);background:linear-gradient(160deg,rgba(120,170,255,.2),rgba(255,255,255,.04))}
-.wov-feat .wf-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(90,174,255,.16);border:1px solid rgba(90,174,255,.32);color:#8cc4ff;margin-bottom:.55rem}
-.wov-feat h3{font-family:var(--display);font-size:1rem;font-weight:800;letter-spacing:-.01em;color:#fff;margin-bottom:.25rem}
-.wov-feat p{font-size:.8rem;line-height:1.45;color:var(--mt2);max-width:none;text-align:left}
 @keyframes wovIn{from{opacity:0;transform:translateY(26px) scale(.94)}to{opacity:1;transform:none}}
 .wov-brand{display:flex;align-items:center;gap:.85rem}
 .wov-logo{width:76px;height:76px;border-radius:22px;object-fit:cover;background:#fff;padding:7px;box-shadow:0 0 0 1px rgba(255,255,255,.4),0 0 70px rgba(70,140,255,.75),0 18px 40px rgba(0,0,0,.55);animation:wovFloat 4.5s ease-in-out infinite}
@@ -263,7 +259,6 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 .pad3d-cap{margin-top:.35rem;text-align:center;font-family:var(--mono);font-size:.52rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mt2);text-shadow:0 2px 8px rgba(0,0,0,.8)}
 .sndb{font:600 .6rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mt2);background:none;border:1px solid var(--ln2);border-radius:999px;padding:.32rem .7rem;cursor:pointer;margin-right:.5rem;transition:color .18s ease,border-color .18s ease}
 .sndb:hover{color:#fff;border-color:rgba(255,255,255,.4)}
-@media(max-width:960px){.wov-feats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.pad3d{display:none}}
 @media(min-width:761px){
   header{padding-right:calc(var(--padw) + 46px)}
@@ -566,6 +561,6 @@ footer a:hover{color:var(--accent)}
 })();
 </script>
 <script src="/fx.js?v=5" defer></script>
-<script type="module" src="/c.js?v=20"></script>
+<script type="module" src="/c.js?v=21"></script>
 </body>
 </html>
