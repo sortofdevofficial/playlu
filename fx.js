@@ -497,9 +497,9 @@
 
 // Full 3D background for the home page (#h3d): floor grid, stars, rotating rings and cubes.
 (function () {
-  var c = document.getElementById("h3d");
-  if (!c) return;
-  var x = c.getContext("2d"), home = document.getElementById("pvHome");
+  var cH = document.getElementById("h3d"), cW = document.getElementById("w3d"), wov = document.getElementById("wov"), home = document.getElementById("pvHome");
+  if (!cH || !cW) return;
+  var c = cH, x = c.getContext("2d");
   var W = 0, H = 0, D = 1, w = 0, h = 0, t = 0, last = performance.now(), px = 0, py = 0, tx = 0, ty = 0;
   function size() {
     D = Math.min(window.devicePixelRatio || 1, 2);
@@ -555,7 +555,12 @@
   function draw() {
     requestAnimationFrame(draw);
     var now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (document.hidden || !home || !home.classList.contains("active") || document.body.classList.contains("play")) return;
+    if (document.hidden) return;
+    var onWov = !!(wov && !wov.hidden && wov.classList.contains("open"));
+    var onHome = !!(home && home.classList.contains("active")) && !document.body.classList.contains("play");
+    if (!onWov && !onHome) return;
+    var nc = onWov ? cW : cH;
+    if (nc !== c) { c = nc; x = c.getContext("2d"); w = 0; size(); }
     if (!w || Math.abs(c.clientWidth - w) > 1 || Math.abs(c.clientHeight - h) > 1) size();
     if (!W) return;
     t += dt; px += (tx - px) * 0.05; py += (ty - py) * 0.05;
