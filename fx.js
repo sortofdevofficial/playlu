@@ -516,6 +516,90 @@
   var V = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
   var E = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
   var F = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4]];
+  // Little 3D characters that float around and wave hello.
+  var chars = [
+    { col: "#7ab8ff", dark: "#1b4fb0", ph: 0.2, R: 2.7, sp: 0.26, y: 0.5, msg: "Hello!" },
+    { col: "#b99bff", dark: "#4a2aa8", ph: 2.3, R: 3.0, sp: -0.22, y: -0.5, msg: "Hi there!" },
+    { col: "#6fe3c8", dark: "#14786a", ph: 4.4, R: 2.4, sp: 0.31, y: -0.05, msg: "Let's play!" }
+  ];
+  function rr(cx, cy, w2, h2, r) {
+    r = Math.min(r, w2, h2);
+    x.beginPath(); x.moveTo(cx - w2 + r, cy - h2); x.arcTo(cx + w2, cy - h2, cx + w2, cy + h2, r); x.arcTo(cx + w2, cy + h2, cx - w2, cy + h2, r); x.arcTo(cx - w2, cy + h2, cx - w2, cy - h2, r); x.arcTo(cx - w2, cy - h2, cx + w2, cy - h2, r); x.closePath();
+  }
+  function drawChar(ch, tt) {
+    var cx = ch.sx, cy = ch.sy, u = ch.u, col = ch.col, dark = ch.dark;
+    if (u < 4) return;
+    var cyc = (((tt + ch.ph * 2) % 7) + 7) % 7, greet = cyc < 3.4, gt = cyc / 3.4;
+    var bob = Math.sin(tt * 2.2 + ch.ph) * 0.1 * u;
+    cy += bob;
+    x.lineCap = "round";
+    // soft glow behind
+    var gl = x.createRadialGradient(cx, cy, 0.1 * u, cx, cy, 1.7 * u);
+    gl.addColorStop(0, "rgba(110,170,255,.22)"); gl.addColorStop(1, "rgba(110,170,255,0)");
+    x.fillStyle = gl; x.beginPath(); x.arc(cx, cy, 1.7 * u, 0, 6.2832); x.fill();
+    // shadow under
+    x.fillStyle = "rgba(0,0,0,.32)";
+    x.beginPath(); x.ellipse(cx, ch.sy + 1.42 * u, 0.46 * u, 0.11 * u, 0, 0, 6.2832); x.fill();
+    // antenna
+    var sw = Math.sin(tt * 3 + ch.ph) * 0.09 * u;
+    x.strokeStyle = dark; x.lineWidth = Math.max(1, 0.07 * u);
+    x.beginPath(); x.moveTo(cx + sw * 0.4, cy - 0.66 * u); x.quadraticCurveTo(cx + sw, cy - 1.0 * u, cx + sw * 1.6, cy - 1.16 * u); x.stroke();
+    var tipX = cx + sw * 1.6, tipY = cy - 1.16 * u;
+    var tg = x.createRadialGradient(tipX, tipY, 0, tipX, tipY, 0.24 * u);
+    tg.addColorStop(0, "#ffffff"); tg.addColorStop(0.4, col); tg.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = tg; x.beginPath(); x.arc(tipX, tipY, 0.24 * u, 0, 6.2832); x.fill();
+    // feet
+    x.fillStyle = dark;
+    x.beginPath(); x.ellipse(cx - 0.25 * u, cy + 1.08 * u, 0.19 * u, 0.12 * u, 0, 0, 6.2832); x.fill();
+    x.beginPath(); x.ellipse(cx + 0.25 * u, cy + 1.08 * u, 0.19 * u, 0.12 * u, 0, 0, 6.2832); x.fill();
+    // arms (right arm waves when greeting)
+    x.strokeStyle = dark; x.lineWidth = Math.max(2, 0.16 * u);
+    x.beginPath(); x.moveTo(cx - 0.45 * u, cy + 0.06 * u); x.quadraticCurveTo(cx - 0.78 * u, cy + 0.22 * u, cx - 0.72 * u, cy + 0.54 * u); x.stroke();
+    var ax = cx + 0.45 * u, ay = cy + 0.04 * u;
+    var ang = greet ? (-1.2 + Math.sin(tt * 11 + ch.ph) * 0.5) : (0.8 + Math.sin(tt * 2 + ch.ph) * 0.12);
+    var ex = ax + Math.cos(ang) * 0.62 * u, ey = ay + Math.sin(ang) * 0.62 * u;
+    x.beginPath(); x.moveTo(ax, ay); x.quadraticCurveTo(ax + Math.cos(ang) * 0.38 * u + 0.12 * u, ay + Math.sin(ang) * 0.34 * u, ex, ey); x.stroke();
+    x.fillStyle = col; x.beginPath(); x.arc(ex, ey, 0.11 * u, 0, 6.2832); x.fill();
+    // body
+    var bg = x.createRadialGradient(cx - 0.22 * u, cy - 0.3 * u, 0.04 * u, cx, cy + 0.06 * u, 0.86 * u);
+    bg.addColorStop(0, "#ffffff"); bg.addColorStop(0.16, col); bg.addColorStop(0.7, col); bg.addColorStop(1, dark);
+    x.fillStyle = bg; x.beginPath(); x.ellipse(cx, cy, 0.56 * u, 0.68 * u, 0, 0, 6.2832); x.fill();
+    x.fillStyle = "rgba(255,255,255,.34)"; x.beginPath(); x.ellipse(cx - 0.22 * u, cy - 0.32 * u, 0.13 * u, 0.21 * u, -0.4, 0, 6.2832); x.fill();
+    // face plate
+    var fg = x.createLinearGradient(cx, cy - 0.3 * u, cx, cy + 0.34 * u);
+    fg.addColorStop(0, "#0b1220"); fg.addColorStop(1, "#13213c");
+    x.fillStyle = fg; rr(cx, cy + 0.02 * u, 0.4 * u, 0.27 * u, 0.16 * u); x.fill();
+    // eyes look at the mouse, blink now and then
+    var lookX = Math.max(-1, Math.min(1, px * 2.6)) * 0.06 * u, lookY = Math.max(-1, Math.min(1, py * 2.6)) * 0.05 * u;
+    var blink = Math.sin(tt * 1.7 + ch.ph * 3) > 0.965 ? 0.14 : 1, e;
+    for (e = -1; e <= 1; e += 2) {
+      x.fillStyle = "#eaf6ff";
+      x.beginPath(); x.ellipse(cx + e * 0.145 * u + lookX, cy - 0.02 * u + lookY, 0.07 * u, 0.085 * u * blink, 0, 0, 6.2832); x.fill();
+      if (blink > 0.5) { x.fillStyle = "#08101f"; x.beginPath(); x.arc(cx + e * 0.145 * u + lookX * 1.6, cy + lookY * 1.6, 0.036 * u, 0, 6.2832); x.fill(); }
+    }
+    // mouth
+    if (greet) { x.fillStyle = "#7fe3ff"; x.beginPath(); x.ellipse(cx + lookX, cy + 0.15 * u + lookY, 0.075 * u, 0.05 * u, 0, 0, 6.2832); x.fill(); }
+    else { x.strokeStyle = "#7fe3ff"; x.lineWidth = Math.max(1, 0.035 * u); x.beginPath(); x.arc(cx + lookX, cy + 0.1 * u + lookY, 0.085 * u, 0.25, 2.9); x.stroke(); }
+    // speech bubble
+    if (greet) {
+      var pop = Math.sin(Math.min(1, gt * 4) * 1.5708), fade = Math.min(1, (1 - gt) * 6), bs = Math.min(pop, fade);
+      if (bs > 0.03) {
+        var fs = Math.max(9, 0.29 * u * bs);
+        x.save();
+        x.globalAlpha = Math.min(1, bs * 1.5);
+        x.font = "800 " + fs.toFixed(1) + "px 'Space Grotesk',system-ui,sans-serif";
+        x.textAlign = "center"; x.textBaseline = "middle";
+        var tw = x.measureText(ch.msg).width, bw = tw / 2 + 0.24 * u * bs, bh = 0.3 * u * bs;
+        var bx = cx + 0.42 * u, by = cy - 1.62 * u;
+        x.fillStyle = "#f4f9ff";
+        rr(bx, by, bw, bh, bh * 0.8); x.fill();
+        x.beginPath(); x.moveTo(bx - 0.2 * u, by + bh - 0.02 * u); x.lineTo(bx - 0.26 * u, by + bh + 0.22 * u); x.lineTo(bx + 0.06 * u, by + bh - 0.02 * u); x.closePath(); x.fill();
+        x.fillStyle = "#08101f";
+        x.fillText(ch.msg, bx, by + 0.01 * u);
+        x.restore();
+      }
+    }
+  }
   function P(p) {
     if (p[2] < 0.25) return null;
     var f = Math.min(w, h) * 1.05, k = f / p[2];
@@ -617,7 +701,18 @@
         x.fillStyle = "rgba(90,150,255,.055)"; x.fill();
       }
     }
+    // characters (drawn on top, normal blend so the faces stay clear)
     x.globalCompositeOperation = "source-over";
+    x.shadowBlur = 0;
+    for (i = 0; i < chars.length; i++) {
+      var ch = chars[i], ang = t * ch.sp * 1.5 + ch.ph * 1.7;
+      var wx = Math.cos(ang) * ch.R * 0.95, wz = 6.8 + Math.sin(ang) * ch.R * 0.55, wy = ch.y + Math.sin(t * 1.3 + ch.ph) * 0.14;
+      var cp = P([wx, wy, wz]);
+      if (!cp) continue;
+      var ck = Math.min(w, h) * 1.05 / wz;
+      ch.sx = cp[0]; ch.sy = cp[1]; ch.u = ck * 0.52;
+      drawChar(ch, t);
+    }
   }
   size(); draw();
 })();
