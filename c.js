@@ -108,15 +108,17 @@ const showWelcome=(mode,name,extra)=>{wovMode=mode||"start";const nm=esc(name||"
 };
 showWelcome("start");
 // Controller: keyboard and gamepad move between tabs and controls (outside the game).
-const ctrlScope=()=>wovEl&&!wovEl.hidden?wovBox:(document.querySelector("#lobby .pv.active")||lobby);
-const ctrlItems=()=>{const sc=ctrlScope();if(!sc)return [];return [].filter.call(sc.querySelectorAll("button,a[href],input,[tabindex]"),el=>{if(el.disabled||el.hidden||el.closest("[hidden]"))return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0})};
-let ctrlI=-1;
-const ctrlFocus=d=>{const it=ctrlItems();if(!it.length)return;ctrlI=((ctrlI<0?0:ctrlI)+d+it.length)%it.length;it[ctrlI].focus()};
-const ctrlAct=()=>{const it=ctrlItems();if(!it.length)return;const a=document.activeElement;if(a&&it.includes(a))a.click();else{ctrlI=0;it[0].click()}};
-const ctrlBack=()=>{if(cropOv.classList.contains("open")){cropSrc=null;cropClose();return}if(wovEl&&!wovEl.hidden){if(wovMode==="fin")wovClose();else if(wovMode==="signup"||wovMode==="signin"||wovMode==="code")wovBackTo(wovMode)}};
-const ctrlTabs=d=>{if(wovEl&&!wovEl.hidden)return;const ids=["pvHome","pvCommunity","pvLb","pvUsers","pvSettings"],cur=document.querySelector("#lobby .pv.active");let i=ids.indexOf(cur?cur.id:"pvHome");i=(i+d+ids.length)%ids.length;go(TABS[ids[i]]||"/home")};
+// Welcome screen is open, or the profile page, or the active lobby tab.
+const wovOpenNow=()=>!!(wovEl&&!wovEl.hidden&&wovEl.classList.contains("open"));
+const ctrlScope=()=>{if(document.body.classList.contains("play"))return null;if(wovOpenNow())return wovBox;if(pv&&pv.classList.contains("open"))return pv;return document.querySelector("#lobby .pv.active")||lobby};
+const inTabs=()=>!wovOpenNow()&&!userId()&&!document.body.classList.contains("play");
+const ctrlItems=()=>{const sc=ctrlScope();if(!sc)return [];return [].filter.call(sc.querySelectorAll("button,a[href],input,select,textarea,[tabindex]"),el=>{if(el.disabled||el.hidden||el.closest("[hidden]"))return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"})};
+const ctrlFocus=d=>{const it=ctrlItems();if(!it.length)return;let i=it.indexOf(document.activeElement);i=i<0?(d>0?0:it.length-1):(i+d+it.length)%it.length;it[i].focus();try{it[i].scrollIntoView({block:"nearest",inline:"nearest"})}catch{}};
+const ctrlAct=()=>{const it=ctrlItems();if(!it.length)return;const a=document.activeElement;(a&&it.includes(a)?a:it[0]).click()};
+const ctrlBack=()=>{if(cropOv.classList.contains("open")){cropSrc=null;cropClose();return}if(wovOpenNow()){if(wovMode==="fin")wovClose();else if(wovMode==="signup"||wovMode==="signin"||wovMode==="code")wovBackTo(wovMode);return}if(userId())goHome()};
+const ctrlTabs=d=>{if(!inTabs())return;const ids=["pvHome","pvCommunity","pvLb","pvUsers","pvSettings"],cur=document.querySelector("#lobby .pv.active");let i=ids.indexOf(cur?cur.id:"pvHome");i=(i+d+ids.length)%ids.length;go(TABS[ids[i]]||"/home")};
 const typing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))};
-addEventListener("keydown",e=>{if(document.body.classList.contains("play"))return;if(e.key==="Escape"){ctrlBack();return}if(typing())return;if(e.key==="ArrowRight"||e.key==="q"||e.key==="Q"){ctrlTabs(1);e.preventDefault()}else if(e.key==="ArrowLeft"||e.key==="e"||e.key==="E"){ctrlTabs(-1);e.preventDefault()}else if(e.key==="ArrowDown"){ctrlFocus(1);e.preventDefault()}else if(e.key==="ArrowUp"){ctrlFocus(-1);e.preventDefault()}});
+addEventListener("keydown",e=>{if(document.body.classList.contains("play"))return;if(e.key==="Escape"){ctrlBack();return}if(typing())return;const tabs=inTabs(),l=e.key==="ArrowLeft"||e.key==="q"||e.key==="Q",r=e.key==="ArrowRight"||e.key==="e"||e.key==="E";if(r){(tabs?ctrlTabs:ctrlFocus)(1);e.preventDefault()}else if(l){(tabs?ctrlTabs:ctrlFocus)(-1);e.preventDefault()}else if(e.key==="ArrowDown"){ctrlFocus(1);e.preventDefault()}else if(e.key==="ArrowUp"){ctrlFocus(-1);e.preventDefault()}});
 const padPrev={};
 const padLoop=()=>{requestAnimationFrame(padLoop);if(document.hidden||document.body.classList.contains("play")||!navigator.getGamepads)return;let pads=[];try{pads=navigator.getGamepads()||[]}catch{return}for(const p of pads){if(!p)continue;const b=i=>!!(p.buttons[i]&&(p.buttons[i].pressed||p.buttons[i].value>0.5)),ax=p.axes[0]||0,ay=p.axes[1]||0,edge=(k,on)=>{const w=!!padPrev[k];padPrev[k]=on;return on&&!w};if(edge("l",b(4)||ax<-0.6)){ctrlTabs(-1);padFlash("l1")}if(edge("r",b(5)||ax>0.6)){ctrlTabs(1);padFlash("r1")}if(edge("u",b(12)||ay<-0.6)){ctrlFocus(-1);padFlash("up")}if(edge("d",b(13)||ay>0.6)){ctrlFocus(1);padFlash("down")}if(edge("a",b(0))){ctrlAct();padFlash("ok")}if(edge("b",b(1))){ctrlBack();padFlash("back")}}};
 padLoop();
@@ -139,34 +141,40 @@ const padPress=(b,on)=>b&&b.classList.toggle("on",on);
 const padByName=a=>padEl?padEl.querySelector(`[data-act="${a}"]`):null;
 const padFlash=a=>{const b=padByName(a);if(!b)return;padPress(b,!0);setTimeout(()=>padPress(b,!1),140)};
 const padAct=a=>{
+  const tabs=inTabs();
   if(a==="up")ctrlFocus(-1);
   else if(a==="down")ctrlFocus(1);
-  else if(a==="left"){if(wovEl&&!wovEl.hidden)ctrlFocus(-1);else ctrlTabs(-1)}
-  else if(a==="right"){if(wovEl&&!wovEl.hidden)ctrlFocus(1);else ctrlTabs(1)}
-  else if(a==="ok"){ctrlAct();sfxCall("sel")}
-  else if(a==="back"){ctrlBack();sfxCall("back")}
-  else if(a==="l1")ctrlTabs(-1);
-  else if(a==="r1")ctrlTabs(1);
+  else if(a==="left"){tabs?ctrlTabs(-1):ctrlFocus(-1)}
+  else if(a==="right"){tabs?ctrlTabs(1):ctrlFocus(1)}
+  else if(a==="ok"||a==="tri"){ctrlAct();sfxCall("sel")}
+  else if(a==="back"||a==="sq"){ctrlBack();sfxCall("back")}
+  else if(a==="l1"||a==="r1")ctrlTabs(a==="l1"?-1:1);
   else if(a==="home")goHome();
-  else if(a==="tri")ctrlAct();
-  else if(a==="sq")ctrlBack();
   sfxCall("tick");
 };
 if(padEl){
+  let held=null;
+  const release=()=>{if(!held)return;const b=held;held=null;padPress(b,!1);const a=b.dataset.act;if(playMode()&&padHoldKeys[a])padKey(padHoldKeys[a],!1)};
   padEl.querySelectorAll("[data-act]").forEach(b=>{
     const a=b.dataset.act;
-    const up=()=>{padPress(b,!1);if(playMode()&&padHoldKeys[a])padKey(padHoldKeys[a],!1)};
-    b.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();padPress(b,!0);
+    b.addEventListener("pointerdown",e=>{
+      if(e.pointerType==="mouse"&&e.button!==0)return;
+      e.preventDefault();e.stopPropagation();
+      try{b.setPointerCapture(e.pointerId)}catch{}
+      if(held)release();
+      held=b;padPress(b,!0);
       if(playMode()){
         if(padHoldKeys[a])padKey(padHoldKeys[a],!0);
         else if(a==="back"){padKey("Escape",!0);setTimeout(()=>padKey("Escape",!1),60)}
         else if(a==="r1"){padKey("1",!0);padKey("1",!1)}
+        else if(a==="home")goHome();
         sfxCall("tick");
       }else padAct(a);
     });
-    b.addEventListener("pointerup",up);b.addEventListener("pointerleave",up);b.addEventListener("pointercancel",up);
+    b.addEventListener("pointerup",release);b.addEventListener("pointercancel",release);b.addEventListener("lostpointercapture",release);
     b.addEventListener("click",e=>{if(e.detail!==0)return;padPress(b,!0);setTimeout(()=>padPress(b,!1),140);if(playMode()){if(a==="back"){padKey("Escape",!0);padKey("Escape",!1)}else if(a==="tri"){padKey("e",!0);padKey("e",!1)}else padAct(a)}else padAct(a)});
   });
+  addEventListener("pointerup",release);addEventListener("pointercancel",release);addEventListener("blur",release);
   addEventListener("pointermove",e=>{if(e.target&&padEl.contains(e.target))return;const r=padEl.getBoundingClientRect(),dx=(e.clientX-(r.left+r.width/2))/innerWidth,dy=(e.clientY-(r.top+r.height/2))/innerHeight;padEl.style.setProperty("--ry",(-10+dx*18).toFixed(1)+"deg");padEl.style.setProperty("--rx",(20-dy*14).toFixed(1)+"deg")},{passive:true});
 }
 addEventListener("keydown",e=>{const m={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",Enter:"ok",Escape:"back",q:"l1",e:"r1"}[e.key];if(!m)return;const t=e.target&&e.target.tagName;if(t==="INPUT"||t==="TEXTAREA")return;padFlash(m)},{passive:true});
