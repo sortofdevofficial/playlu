@@ -9,6 +9,8 @@
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var tx = 0, ty = 0, mx = 0, my = 0, cur = null, lastX = 0, lastY = 0;
   var tip = null;
+  var bootEl = document.getElementById("boot");
+  function bootUp() { return !!(bootEl && !bootEl.hidden && !bootEl.classList.contains("out")); }
 
   function tipShow(x, y, text) {
     if (!tip) {
@@ -49,10 +51,16 @@
       }
     };
     var proj = [];
-    var t = 0;
-    var draw = function () {
+    var t = 0, lastT = 0;
+    var glow = document.createElement("canvas"); glow.width = glow.height = 64;
+    var gcx = glow.getContext("2d"), gg = gcx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gg.addColorStop(0, "rgba(220,240,255,1)"); gg.addColorStop(0.35, "rgba(90,174,255,.45)"); gg.addColorStop(1, "rgba(90,174,255,0)");
+    gcx.fillStyle = gg; gcx.fillRect(0, 0, 64, 64);
+    var draw = function (now) {
       requestAnimationFrame(draw);
-      if (document.hidden || document.body.classList.contains("play")) return;
+      if (document.hidden || document.body.classList.contains("play") || bootUp()) return;
+      if (now - lastT < 32) return;
+      lastT = now;
       t += reduce ? 0 : 0.0016;
       mx += (tx - mx) * 0.06;
       my += (ty - my) * 0.06;
@@ -82,14 +90,11 @@
         }
       }
       for (i = 0; i < proj.length; i++) {
-        var o = proj[i], rad = pts[i].r * DPR * (0.55 + o.d);
-        var g = x.createRadialGradient(o.x, o.y, 0, o.x, o.y, rad * 4.5);
-        g.addColorStop(0, "rgba(200,230,255," + (0.9 * o.d).toFixed(3) + ")");
-        g.addColorStop(0.35, "rgba(90,174,255," + (0.4 * o.d).toFixed(3) + ")");
-        g.addColorStop(1, "rgba(90,174,255,0)");
-        x.fillStyle = g;
-        x.beginPath(); x.arc(o.x, o.y, rad * 4.5, 0, Math.PI * 2); x.fill();
+        var o = proj[i], rr = pts[i].r * DPR * (0.55 + o.d) * 4.5;
+        x.globalAlpha = o.d * 0.9;
+        x.drawImage(glow, o.x - rr, o.y - rr, rr * 2, rr * 2);
       }
+      x.globalAlpha = 1;
     };
     size(); make(); draw();
     addEventListener("resize", function () { size(); make(); });
@@ -98,11 +103,21 @@
   /* ---------- fluid trail + bursts (ASMR layer) ---------- */
   var fl = document.getElementById("fl");
   var FDPR = 1, FW = 0, FH = 0, fctx = fl ? fl.getContext("2d") : null;
-  var blobs = [], bursts = [], lastDrop = 0, hueI = 0;
+  var blobs = [], bursts = [], lastDrop = 0, hueI = 0, fCleared = true, lastF = 0;
   var HUES = [[120, 190, 255], [150, 120, 255], [90, 230, 230], [255, 150, 220], [255, 210, 130]];
+  // Soft glow sprites made once per color, so no gradients are built in the loop.
+  var SPR = HUES.map(function (c) {
+    var s = document.createElement("canvas"); s.width = s.height = 64;
+    var gx = s.getContext("2d"), g = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",1)");
+    g.addColorStop(0.45, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",.4)");
+    g.addColorStop(1, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0)");
+    gx.fillStyle = g; gx.fillRect(0, 0, 64, 64);
+    return s;
+  });
   function sizeFluid() {
     if (!fl || !fctx) return;
-    FDPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    FDPR = 1;
     FW = Math.floor(innerWidth * FDPR);
     FH = Math.floor(innerHeight * FDPR);
     fl.width = FW; fl.height = FH;
@@ -111,60 +126,59 @@
   }
   function drop(px, py, strength) {
     if (!fctx || reduce) return;
-    var col = HUES[hueI++ % HUES.length];
+    var ci = hueI++ % HUES.length;
     blobs.push({
       x: px, y: py, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5,
       r: 14 + Math.random() * 26 + (strength || 0) * 22,
-      life: 1, col: col, spin: (Math.random() - 0.5) * 0.04
+      life: 1, c: ci
     });
-    if (blobs.length > 90) blobs.shift();
+    if (blobs.length > 24) blobs.shift();
+    fCleared = false;
   }
   function burst(px, py, n) {
     if (!fctx || reduce) return;
-    var col = HUES[hueI++ % HUES.length];
-    for (var i = 0; i < (n || 10); i++) {
+    var ci = hueI++ % HUES.length;
+    for (var i = 0; i < Math.min(n || 10, 8); i++) {
       var a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 2.4;
-      bursts.push({ x: px, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 7, life: 1, col: col });
+      bursts.push({ x: px, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 7, life: 1, c: ci });
     }
+    if (bursts.length > 48) bursts.splice(0, bursts.length - 48);
+    fCleared = false;
   }
-  function drawFluid() {
+  function drawFluid(now) {
     requestAnimationFrame(drawFluid);
-    if (!fl || !fctx || document.hidden || document.body.classList.contains("play")) return;
+    if (!fl || !fctx || document.hidden || document.body.classList.contains("play") || bootUp()) return;
+    if (!blobs.length && !bursts.length) { if (fCleared) return; fctx.clearRect(0, 0, FW, FH); fCleared = true; return; }
+    if (now - lastF < 32) return;
+    lastF = now;
     fctx.setTransform(1, 0, 0, 1, 0, 0);
     fctx.clearRect(0, 0, FW, FH);
-    if (!blobs.length && !bursts.length) return;
     fctx.globalCompositeOperation = "lighter";
-    var i, b, px, py, rad, g;
+    var i, b, px, py, rad;
     for (i = blobs.length - 1; i >= 0; i--) {
       b = blobs[i];
       b.x += b.vx; b.y += b.vy;
       b.vx *= 0.96; b.vy *= 0.96;
-      b.life -= 0.012;
+      b.life -= 0.016;
       if (b.life <= 0) { blobs.splice(i, 1); continue; }
-      px = b.x * FDPR; py = b.y * FDPR; rad = b.r * FDPR * (0.6 + (1 - b.life) * 0.8);
-      g = fctx.createRadialGradient(px, py, 0, px, py, rad * 2.2);
-      g.addColorStop(0, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + "," + (0.20 * b.life).toFixed(3) + ")");
-      g.addColorStop(0.45, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + "," + (0.08 * b.life).toFixed(3) + ")");
-      g.addColorStop(1, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + ",0)");
-      fctx.fillStyle = g;
-      fctx.beginPath(); fctx.arc(px, py, rad * 2.2, 0, Math.PI * 2); fctx.fill();
+      px = b.x * FDPR; py = b.y * FDPR; rad = b.r * FDPR * (0.6 + (1 - b.life) * 0.8) * 2.2;
+      fctx.globalAlpha = 0.2 * b.life;
+      fctx.drawImage(SPR[b.c], px - rad, py - rad, rad * 2, rad * 2);
     }
     for (i = bursts.length - 1; i >= 0; i--) {
       b = bursts[i];
       b.x += b.vx; b.y += b.vy;
       b.vx *= 0.93; b.vy *= 0.93; b.vy += 0.012;
-      b.life -= 0.018;
+      b.life -= 0.026;
       if (b.life <= 0) { bursts.splice(i, 1); continue; }
-      px = b.x * FDPR; py = b.y * FDPR; rad = b.r * FDPR * b.life;
-      g = fctx.createRadialGradient(px, py, 0, px, py, rad * 3);
-      g.addColorStop(0, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + "," + (0.55 * b.life).toFixed(3) + ")");
-      g.addColorStop(1, "rgba(" + b.col[0] + "," + b.col[1] + "," + b.col[2] + ",0)");
-      fctx.fillStyle = g;
-      fctx.beginPath(); fctx.arc(px, py, rad * 3, 0, Math.PI * 2); fctx.fill();
+      px = b.x * FDPR; py = b.y * FDPR; rad = b.r * FDPR * b.life * 3;
+      fctx.globalAlpha = 0.55 * b.life;
+      fctx.drawImage(SPR[b.c], px - rad, py - rad, rad * 2, rad * 2);
     }
+    fctx.globalAlpha = 1;
     fctx.globalCompositeOperation = "source-over";
   }
-  if (fl) { sizeFluid(); drawFluid(); addEventListener("resize", sizeFluid); }
+  if (fl) { sizeFluid(); drawFluid(0); addEventListener("resize", sizeFluid); }
 
   /* ---------- interactive logo: tilt, drag, fluid pop ---------- */
   var brand = document.querySelector(".brand");
@@ -208,7 +222,7 @@
     tx = e.clientX / innerWidth - 0.5;
     ty = e.clientY / innerHeight - 0.5;
     var now = performance.now();
-    if (now - lastDrop > 42) { lastDrop = now; drop(e.clientX + (Math.random() - 0.5) * 10, e.clientY + (Math.random() - 0.5) * 10, 0); }
+    if (now - lastDrop > 130) { lastDrop = now; drop(e.clientX + (Math.random() - 0.5) * 10, e.clientY + (Math.random() - 0.5) * 10, 0); }
   }, { passive: true });
   addEventListener("pointerdown", function (e) {
     if (e.target && e.target.closest && e.target.closest(".brand,.floor")) return;
@@ -386,9 +400,12 @@
       n2.el.style.zIndex = String(Math.round(at.d * 100));
     }
   }
-  function drawNets() {
+  var lastN = 0;
+  function drawNets(now) {
     requestAnimationFrame(drawNets);
-    if (document.hidden) return;
+    if (document.hidden || bootUp()) return;
+    if (now - lastN < 32) return;
+    lastN = now;
     [].forEach.call(document.querySelectorAll(".net"), function (el) {
       if (!netVisible(el)) return;
       var s = netState(el);
@@ -396,7 +413,7 @@
     });
   }
   refresh();
-  drawNets();
+  drawNets(0);
 
   // Pointer tilt on cards, tiles, and the home art.
   var TILT = ".pcard,.tile.sel,.ucard,.panel,.dc,.stx,.card";
@@ -404,19 +421,26 @@
     if (!el) return;
     el.style.transform = "";
   };
+  var tiltRaf = 0, tiltEv = null;
   addEventListener("pointermove", function (e) {
     lastX = e.clientX; lastY = e.clientY;
-    tx = e.clientX / innerWidth - 0.5;
-    ty = e.clientY / innerHeight - 0.5;
-    var art = document.querySelector("#pvHome .art");
-    if (art && !reduce) art.style.transform = "scale(1.07) translate(" + (-tx * 16).toFixed(1) + "px," + (-ty * 10).toFixed(1) + "px)";
-    var el = e.target && e.target.closest ? e.target.closest(TILT) : null;
-    if (cur && cur !== el) reset(cur);
-    cur = el;
-    if (!el || reduce) return;
-    var r = el.getBoundingClientRect();
-    var px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
-    el.style.transform = "perspective(900px) rotateX(" + (-py * 9).toFixed(2) + "deg) rotateY(" + (px * 11).toFixed(2) + "deg) translateZ(8px)";
+    tiltEv = e;
+    if (tiltRaf) return;
+    tiltRaf = requestAnimationFrame(function () {
+      tiltRaf = 0;
+      var ev = tiltEv; if (!ev) return;
+      tx = ev.clientX / innerWidth - 0.5;
+      ty = ev.clientY / innerHeight - 0.5;
+      var art = document.querySelector("#pvHome .art");
+      if (art && !reduce && art.offsetParent) art.style.transform = "scale(1.07) translate(" + (-tx * 16).toFixed(1) + "px," + (-ty * 10).toFixed(1) + "px)";
+      var el = ev.target && ev.target.closest ? ev.target.closest(TILT) : null;
+      if (cur && cur !== el) reset(cur);
+      cur = el;
+      if (!el || reduce) return;
+      var r = el.getBoundingClientRect();
+      var px = (ev.clientX - r.left) / r.width - 0.5, py = (ev.clientY - r.top) / r.height - 0.5;
+      el.style.transform = "perspective(900px) rotateX(" + (-py * 9).toFixed(2) + "deg) rotateY(" + (px * 11).toFixed(2) + "deg) translateZ(8px)";
+    });
   }, { passive: true });
   addEventListener("pointerleave", function () { reset(cur); cur = null; });
 })();
@@ -444,7 +468,7 @@
     var lim = ctx.createDynamicsCompressor();
     lim.threshold.value = -16; lim.knee.value = 20; lim.ratio.value = 6; lim.attack.value = 0.005; lim.release.value = 0.25;
     fx.connect(lim); lim.connect(ctx.destination);
-    var conv = ctx.createConvolver(); conv.buffer = impulse(4, 2.4);
+    var conv = ctx.createConvolver(); conv.buffer = impulse(2.2, 2.8);
     var cg = ctx.createGain(); cg.gain.value = 0.7; conv.connect(cg); cg.connect(fx);
     wet = conv;
     // menu ambience bus, faded out inside games
@@ -463,7 +487,7 @@
     // big airy choir chord with slow swell (holy hall sound)
     var pn = ctx.createBiquadFilter(); pn.type = "bandpass"; pn.frequency.value = 950; pn.Q.value = 0.5; pn.connect(amb);
     var pg = ctx.createGain(); pg.gain.value = 0.2; pg.connect(pn);
-    [146.83, 220, 293.66, 369.99, 440, 554.37, 659.25, 880, 1108.73].forEach(function (f, i) {
+    [146.83, 220, 293.66, 440, 659.25, 880].forEach(function (f, i) {
       var o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; o.detune.value = i % 2 ? 7 : -7;
       var g = ctx.createGain(); g.gain.value = i < 3 ? 0.075 : 0.05;
       var l = ctx.createOscillator(); l.frequency.value = 0.06 + i * 0.027;
@@ -549,12 +573,12 @@
     voice(86.4, 3.2, { type: "triangle", vol: 0.055, a: 1.2, detune: 4, wet: 0.3 });
     wash(2.4, 180, 2600, 0.085, 1.4);
     wash(2.6, 3800, 900, 0.032, 2.2);
-    for (var i = 0; i < 16; i++) {
-      var at = 0.15 + i * 0.11 + Math.random() * 0.05;
+    for (var i = 0; i < 8; i++) {
+      var at = 0.15 + i * 0.22 + Math.random() * 0.05;
       voice(220 + Math.random() * 700, 0.16, { at: at, type: "sine", vol: 0.03 + Math.random() * 0.025, to: 520 + Math.random() * 900, wet: 0.25 });
     }
     // rising D major chord as the logo lands
-    [[73.42, 0.09], [146.83, 0.07], [220, 0.055], [293.66, 0.05], [369.99, 0.045], [440, 0.045], [587.33, 0.038], [739.99, 0.03]].forEach(function (p, i) {
+    [[73.42, 0.09], [146.83, 0.07], [220, 0.055], [293.66, 0.05], [440, 0.045], [587.33, 0.038]].forEach(function (p, i) {
       voice(p[0], 4.2, { at: 1.25 + i * 0.09, type: i < 2 ? "triangle" : "sine", vol: p[1], a: 0.9, detune: i % 2 ? 5 : -5, wet: 0.6 });
     });
     bell(1174.66, 1.75, 0.05, 3.4);
@@ -565,7 +589,7 @@
   // Main menu holy sound: full church chord, organ low end, choir breath and long bells.
   function holySound() {
     if (!live()) return;
-    [[36.71, 0.12], [73.42, 0.15], [110, 0.11], [146.83, 0.1], [185, 0.06], [220, 0.075], [293.66, 0.065], [369.99, 0.055], [440, 0.055], [587.33, 0.045], [739.99, 0.035]].forEach(function (p, i) {
+    [[36.71, 0.12], [73.42, 0.15], [110, 0.11], [146.83, 0.1], [220, 0.075], [293.66, 0.065], [440, 0.055]].forEach(function (p, i) {
       voice(p[0], 7.5, { at: i * 0.07, type: i < 3 ? "triangle" : "sine", vol: p[1], a: 1.2, detune: i % 2 ? 6 : -6, wet: 0.65 });
     });
     voice(73.42, 3.4, { type: "sawtooth", vol: 0.02, a: 0.12, wet: 0.4 });
@@ -684,14 +708,14 @@
   var boot = document.getElementById("boot");
   if (!boot) return;
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var t0 = Date.now(), hold = reduce ? 800 : 2900, outT = 0;
+  var t0 = Date.now(), hold = reduce ? 700 : 2300, outT = 0;
   function finish() {
     if (boot.classList.contains("out")) return;
     boot.classList.add("out");
-    outT = setTimeout(function () { boot.hidden = true; }, 900);
+    outT = setTimeout(function () { boot.hidden = true; }, 600);
   }
   setTimeout(finish, hold);
-  function skip() { if (Date.now() - t0 > 900) finish(); }
+  function skip() { if (Date.now() - t0 > 500) finish(); }
   addEventListener("pointerdown", skip, { passive: true });
   addEventListener("keydown", skip, { passive: true });
 })();
