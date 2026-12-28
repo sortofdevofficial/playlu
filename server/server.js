@@ -88,6 +88,28 @@ app.use((req, res, next) => {
   next();
 });
 
+// Realtime events (read-only): pages listen here and reload open views as soon as data changes.
+// No extra saves or writes are made for this.
+const events = new Set();
+function broadcast(msg) {
+  const s = "data: " + JSON.stringify(msg) + "\n\n";
+  for (const r of events) { try { r.write(s); } catch {} }
+}
+app.get("/api/events", (req, res) => {
+  res.set({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders?.();
+  res.write("retry: 2000\n\n");
+  res.write("data: {\"t\":\"hello\"}\n\n");
+  events.add(res);
+  const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch {} }, 25000);
+  req.on("close", () => { clearInterval(ping); events.delete(res); });
+});
+
 const now = () => Math.floor(Date.now() / 1000);
 const hash = (pw, salt) => scryptSync(String(pw), salt, 32).toString("hex");
 const same = (a, b) => {
@@ -249,6 +271,7 @@ app.post("/api/verify", (req, res) => {
   run("DELETE FROM pending WHERE e = ?", e);
   addDev(id, req, { t });
   console.log("verify ok:", decE(e), "id", id);
+  broadcast({ t: "users" });
   res.json(pack(userById(id), 0));
 });
 
@@ -260,6 +283,7 @@ app.post("/api/login", (req, res) => {
   if (!salt || !hex || !same(hash(p, salt), hex)) return res.status(401).json({ error: "wrong email or password" });
   const t = now(), prev = touch(r, t);
   addDev(r.i, req, { t });
+  broadcast({ t: "users" });
   res.json(pack(userById(r.i), prev));
 });
 
@@ -283,6 +307,7 @@ app.post("/api/logout", (req, res) => {
       if (!q1("SELECT i FROM dev WHERE id = ? LIMIT 1", id)) run("UPDATE users SET o = 0 WHERE i = ?", id);
     }
   }
+  broadcast({ t: "users" });
   res.json({ ok: 1 });
 });
 
@@ -296,6 +321,7 @@ app.post("/api/device", (req, res) => {
   const r = d && userById(d.id);
   if (!r) return res.json(null);
   const prev = touch(r, now());
+  broadcast({ t: "users" });
   res.json(pack(userById(r.i), prev));
 });
 
@@ -306,6 +332,7 @@ app.post("/api/presence", (req, res) => {
   const on = req.body?.online ? 1 : 0;
   if (on) run("UPDATE users SET o = 1, l = ? WHERE i = ?", now(), r.i);
   else run("UPDATE users SET o = 0 WHERE i = ?", r.i);
+  if ((r.o ? 1 : 0) !== on) broadcast({ t: "users" });
   res.json({ ok: 1, o: on });
 });
 
@@ -364,6 +391,7 @@ app.post("/api/users/:id/save", need, (req, res) => {
        ON CONFLICT(u) DO UPDATE SET p = game1.p + excluded.p, s = MAX(game1.s, excluded.s),
        l = excluded.l, ${kc} = game1.${kc} + excluded.${kc}, ${pc} = game1.${pc} + excluded.${pc}`,
     r.i, p, s, t, t, k, p);
+  broadcast({ t: "game", id: r.i });
   res.json({ ok: 1 });
 });
 
@@ -386,6 +414,8 @@ app.put("/api/users/:id", need, (req, res) => {
     photo = np;
   }
   run("UPDATE users SET u = ?, p = ? WHERE i = ?", name, photo, r.i);
+  broadcast({ t: "users" });
+  broadcast({ t: "game", id: r.i });
   res.json({ ok: 1, u: name, p: photo });
 });
 
@@ -410,6 +440,8 @@ app.put("/api/admin/users/:id", (req, res) => {
     run("DELETE FROM dev WHERE id = ?", r.i);
     run("DELETE FROM game1 WHERE u = ?", r.i);
     run("DELETE FROM users WHERE i = ?", r.i);
+    broadcast({ t: "users" });
+    broadcast({ t: "game", id: r.i });
     return res.json({ ok: 1, deleted: r.i });
   }
   let name = r.u || "", email = r.e, photo = r.p || "", h = r.h;
@@ -436,6 +468,8 @@ app.put("/api/admin/users/:id", (req, res) => {
     h = salt + ":" + hash(b.pw, salt);
   }
   run("UPDATE users SET u = ?, e = ?, p = ?, h = ? WHERE i = ?", name, email, photo, h, r.i);
+  broadcast({ t: "users" });
+  broadcast({ t: "game", id: r.i });
   res.json({ ok: 1, ...pack(userById(r.i)) });
 });
 

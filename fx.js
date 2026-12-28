@@ -409,7 +409,7 @@
   var lastN = 0;
   function drawNets(now) {
     requestAnimationFrame(drawNets);
-    if (document.hidden || bootUp()) return;
+    if (document.hidden || bootUp() || document.body.classList.contains("play")) return;
     if (now - lastN < 32) return;
     lastN = now;
     [].forEach.call(document.querySelectorAll(".net"), function (el) {
@@ -420,12 +420,12 @@
   }
   refresh();
   drawNets(0);
-  // Realtime users: read-only refresh while the network is on screen.
+  // Realtime users: slow read-only fallback poll. The server push updates the network at once.
   setInterval(function () {
-    if (document.hidden || netBusy || Date.now() - netAt < 6000) return;
+    if (document.hidden || netBusy || document.body.classList.contains("play") || Date.now() - netAt < 25000) return;
     var vis = [].some.call(document.querySelectorAll(".net"), function (el) { return el.offsetParent !== null && netVisible(el); });
     if (vis) refresh();
-  }, 8000);
+  }, 30000);
 
   // Pointer tilt on cards, tiles, and the home art.
   var TILT = ".pcard,.tile.sel,.ucard,.panel,.dc,.stx,.card";
@@ -647,11 +647,20 @@
   ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { addEventListener(ev, unlock, { passive: true }); });
 
   // Leaving a game lands back on the menu: play the holy chord again.
-  var wasPlay = document.body.classList.contains("play");
+  var wasPlay = document.body.classList.contains("play"), suspT = 0;
   new MutationObserver(function () {
     apply();
     var p = document.body.classList.contains("play");
-    if (wasPlay && !p && ctx && ctx.state === "running" && on) holySound();
+    if (p) {
+      // Freeze menu audio while a game runs, so the game gets more CPU.
+      clearTimeout(suspT);
+      suspT = setTimeout(function () { if (ctx && ctx.state === "running" && document.body.classList.contains("play")) ctx.suspend().catch(function () {}); }, 900);
+    } else {
+      clearTimeout(suspT);
+      if (ctx && ctx.state === "suspended" && on) {
+        ctx.resume().then(function () { apply(); if (wasPlay && on) holySound(); }).catch(function () {});
+      } else if (wasPlay && ctx && ctx.state === "running" && on) holySound();
+    }
     wasPlay = p;
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // Welcome screen opening again (for example after sign out) also gets the chord.
