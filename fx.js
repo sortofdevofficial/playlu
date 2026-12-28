@@ -421,20 +421,37 @@
   addEventListener("pointerleave", function () { reset(cur); cur = null; });
 })();
 
-// Playlu holy ambient sound (PS5 style) on the welcome screen, home and all lobby tabs. It stops inside games.
+// Playlu sound: holy menu ambience, a fluid boot sound, and layered UI effects.
 (function () {
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  var ctx = null, master = null, on = true, started = false;
+  var ctx = null, master = null, amb = null, fx = null, wet = null, on = true, unlocked = false;
+  var pendingBoot = false, bootDone = false, holyDone = false;
+
+  function impulse(sec, decay) {
+    var len = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (var c = 0; c < 2; c++) {
+      var d = buf.getChannelData(c);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+
   function build() {
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0;
-    master.connect(ctx.destination);
-    var comp = ctx.createDynamicsCompressor();
-    comp.connect(master);
+    // output bus with a limiter, plus a long church hall reverb
+    fx = ctx.createGain(); fx.gain.value = 0.85;
+    var lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -16; lim.knee.value = 20; lim.ratio.value = 6; lim.attack.value = 0.005; lim.release.value = 0.25;
+    fx.connect(lim); lim.connect(ctx.destination);
+    var conv = ctx.createConvolver(); conv.buffer = impulse(4, 2.4);
+    var cg = ctx.createGain(); cg.gain.value = 0.7; conv.connect(cg); cg.connect(fx);
+    wet = conv;
+    // menu ambience bus, faded out inside games
+    master = ctx.createGain(); master.gain.value = 0; master.connect(fx);
+    amb = ctx.createGain(); amb.gain.value = 1; amb.connect(master);
     // warm low drone
-    var lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 440; lp.Q.value = 0.7; lp.connect(comp);
+    var lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 440; lp.Q.value = 0.7; lp.connect(amb);
     var dg = ctx.createGain(); dg.gain.value = 0.5; dg.connect(lp);
     [55, 82.41, 110.3, 164.8].forEach(function (f, i) {
       var o = ctx.createOscillator(); o.type = i < 2 ? "sine" : "triangle"; o.frequency.value = f;
@@ -443,13 +460,13 @@
       var lg = ctx.createGain(); lg.gain.value = 0.12; l.connect(lg); lg.connect(g.gain);
       o.connect(g); g.connect(dg); o.start(); l.start();
     });
-    // airy choir chord with slow swell
-    var pn = ctx.createBiquadFilter(); pn.type = "bandpass"; pn.frequency.value = 950; pn.Q.value = 0.5; pn.connect(comp);
-    var pg = ctx.createGain(); pg.gain.value = 0.13; pg.connect(pn);
-    [220, 329.63, 440, 554.37, 659.25, 880].forEach(function (f, i) {
-      var o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; o.detune.value = i % 2 ? 6 : -6;
-      var g = ctx.createGain(); g.gain.value = 0.06;
-      var l = ctx.createOscillator(); l.frequency.value = 0.07 + i * 0.03;
+    // big airy choir chord with slow swell (holy hall sound)
+    var pn = ctx.createBiquadFilter(); pn.type = "bandpass"; pn.frequency.value = 950; pn.Q.value = 0.5; pn.connect(amb);
+    var pg = ctx.createGain(); pg.gain.value = 0.2; pg.connect(pn);
+    [146.83, 220, 293.66, 369.99, 440, 554.37, 659.25, 880, 1108.73].forEach(function (f, i) {
+      var o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; o.detune.value = i % 2 ? 7 : -7;
+      var g = ctx.createGain(); g.gain.value = i < 3 ? 0.075 : 0.05;
+      var l = ctx.createOscillator(); l.frequency.value = 0.06 + i * 0.027;
       var lg = ctx.createGain(); lg.gain.value = 0.035; l.connect(lg); lg.connect(g.gain);
       o.connect(g); g.connect(pg); o.start(); l.start();
     });
@@ -459,47 +476,197 @@
     var ns = ctx.createBufferSource(); ns.buffer = buf; ns.loop = true;
     var nf = ctx.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 520;
     var ng = ctx.createGain(); ng.gain.value = 0.05;
-    ns.connect(nf); nf.connect(ng); ng.connect(comp); ns.start();
+    ns.connect(nf); nf.connect(ng); ng.connect(amb); ns.start();
     // far shimmer bells
     setInterval(function () {
-      if (!ctx || ctx.state !== "running" || document.hidden || document.body.classList.contains("play") || !on) return;
+      if (!ctx || ctx.state !== "running" || document.hidden || !on || document.body.classList.contains("play")) return;
       var fs = [1174.66, 1396.91, 1760, 880, 987.77], f = fs[Math.floor(Math.random() * fs.length)];
       var o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f;
       var g = ctx.createGain(), t = ctx.currentTime;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.04, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
       var dl = ctx.createDelay(1); dl.delayTime.value = 0.38; var fb = ctx.createGain(); fb.gain.value = 0.42;
-      o.connect(g); g.connect(comp); g.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(comp);
+      o.connect(g); g.connect(amb); g.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(amb);
       o.start(t); o.stop(t + 3.5);
     }, 2600);
+  }
+
+  function live() {
+    return !!(ctx && on && ctx.state === "running" && !document.body.classList.contains("play"));
   }
   function fade(v) {
     if (!ctx || !master) return;
     master.gain.cancelScheduledValues(ctx.currentTime);
-    master.gain.setTargetAtTime(v, ctx.currentTime, 0.5);
+    master.gain.setTargetAtTime(v, ctx.currentTime, 0.6);
   }
-  function apply() { if (!ctx) return; fade(on && !document.body.classList.contains("play") ? 0.5 : 0); }
-  function start() {
-    if (started) return;
-    started = true;
-    try { build(); ctx.resume && ctx.resume(); apply(); } catch (e) {}
+  function apply() { if (ctx) fade(on && !document.body.classList.contains("play") ? 0.55 : 0); }
+  function bootVisible() {
+    var b = document.getElementById("boot");
+    return !!(b && !b.hidden && !b.classList.contains("out"));
   }
-  function tone(f, dur, type, vol, to) {
-    if (!ctx || !on || ctx.state !== "running" || document.body.classList.contains("play")) return;
-    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
-    o.type = type || "sine"; o.frequency.setValueAtTime(f, t);
+
+  // One note into the FX bus with optional hall reverb.
+  function voice(f, dur, o) {
+    o = o || {};
+    if (!live()) return;
+    var t = ctx.currentTime + (o.at || 0);
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = o.type || "sine";
+    osc.frequency.setValueAtTime(f, t);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+    if (o.detune) osc.detune.value = o.detune;
+    var vol = o.vol == null ? 0.05 : o.vol, a = o.a == null ? 0.01 : o.a;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(fx);
+    if (o.wet !== false) { var w = ctx.createGain(); w.gain.value = o.wet || 0.5; g.connect(w); w.connect(wet); }
+    osc.start(t); osc.stop(t + dur + 0.06);
+  }
+  // Filtered noise sweep: water, wind and breath.
+  function wash(dur, f0, f1, vol, q, at) {
+    if (!live()) return;
+    var t = ctx.currentTime + (at || 0);
+    var len = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = ctx.createBufferSource(); src.buffer = buf;
+    var bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = q || 1.2;
+    bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp); bp.connect(g); g.connect(fx);
+    var w = ctx.createGain(); w.gain.value = 0.5; g.connect(w); w.connect(wet);
+    src.start(t); src.stop(t + dur + 0.05);
+  }
+  function bell(f, at, vol, dur) {
+    voice(f, dur || 2.6, { at: at || 0, vol: vol || 0.04, a: 0.012 });
+    voice(f * 2.01, (dur || 2.6) * 0.6, { at: at || 0, vol: (vol || 0.04) * 0.35, a: 0.008, wet: 0.35 });
+  }
+
+  // Fluid boot sound: deep riser, water sweep, bubbles, then a rising holy chord.
+  function bootSound() {
+    if (!live()) return;
+    voice(43, 3.4, { type: "sine", vol: 0.2, a: 0.5, to: 86.4, wet: 0.3 });
+    voice(86.4, 3.2, { type: "triangle", vol: 0.055, a: 1.2, detune: 4, wet: 0.3 });
+    wash(2.4, 180, 2600, 0.085, 1.4);
+    wash(2.6, 3800, 900, 0.032, 2.2);
+    for (var i = 0; i < 16; i++) {
+      var at = 0.15 + i * 0.11 + Math.random() * 0.05;
+      voice(220 + Math.random() * 700, 0.16, { at: at, type: "sine", vol: 0.03 + Math.random() * 0.025, to: 520 + Math.random() * 900, wet: 0.25 });
+    }
+    // rising D major chord as the logo lands
+    [[73.42, 0.09], [146.83, 0.07], [220, 0.055], [293.66, 0.05], [369.99, 0.045], [440, 0.045], [587.33, 0.038], [739.99, 0.03]].forEach(function (p, i) {
+      voice(p[0], 4.2, { at: 1.25 + i * 0.09, type: i < 2 ? "triangle" : "sine", vol: p[1], a: 0.9, detune: i % 2 ? 5 : -5, wet: 0.6 });
+    });
+    bell(1174.66, 1.75, 0.05, 3.4);
+    bell(1760, 1.95, 0.034, 3.2);
+    bell(2349.32, 2.15, 0.02, 2.6);
+  }
+
+  // Main menu holy sound: full church chord, organ low end, choir breath and long bells.
+  function holySound() {
+    if (!live()) return;
+    [[36.71, 0.12], [73.42, 0.15], [110, 0.11], [146.83, 0.1], [185, 0.06], [220, 0.075], [293.66, 0.065], [369.99, 0.055], [440, 0.055], [587.33, 0.045], [739.99, 0.035]].forEach(function (p, i) {
+      voice(p[0], 7.5, { at: i * 0.07, type: i < 3 ? "triangle" : "sine", vol: p[1], a: 1.2, detune: i % 2 ? 6 : -6, wet: 0.65 });
+    });
+    voice(73.42, 3.4, { type: "sawtooth", vol: 0.02, a: 0.12, wet: 0.4 });
+    wash(2.8, 500, 2400, 0.045, 0.9);
+    wash(3.2, 2000, 700, 0.028, 1.1);
+    bell(880, 0.35, 0.055, 4.5);
+    bell(1174.66, 0.85, 0.045, 4.2);
+    bell(1760, 1.35, 0.03, 3.8);
+  }
+
+  function tone(f, dur, type, vol, to, wetAmt) {
+    if (!live()) return;
+    var t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(f, t);
     if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || 0.05, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol || 0.05, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(fx);
+    if (wetAmt) { var w = ctx.createGain(); w.gain.value = wetAmt; g.connect(w); w.connect(wet); }
+    o.start(t); o.stop(t + dur + 0.03);
   }
-  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { addEventListener(ev, start, { once: true, passive: true }); });
-  new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  document.addEventListener("visibilitychange", function () { if (!ctx) return; document.hidden ? fade(0) : apply(); });
+
+  function begin() {
+    if (!ctx || !on) return;
+    apply();
+    if (unlocked) return;
+    unlocked = true;
+    if (pendingBoot && bootVisible()) {
+      pendingBoot = false; bootDone = true; holyDone = true;
+      bootSound();
+    } else if (!bootDone && !holyDone) {
+      holyDone = true;
+      holySound();
+    }
+  }
+  function unlock() {
+    if (!ctx) { try { build(); } catch (e) { return; } }
+    if (ctx.state === "running") { begin(); return; }
+    if (ctx.resume) ctx.resume().then(begin).catch(function () {});
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { addEventListener(ev, unlock, { passive: true }); });
+
+  // Leaving a game lands back on the menu: play the holy chord again.
+  var wasPlay = document.body.classList.contains("play");
+  new MutationObserver(function () {
+    apply();
+    var p = document.body.classList.contains("play");
+    if (wasPlay && !p && ctx && ctx.state === "running" && on) holySound();
+    wasPlay = p;
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  // Welcome screen opening again (for example after sign out) also gets the chord.
+  var wov0 = document.getElementById("wov");
+  if (wov0) {
+    var wasWov = wov0.classList.contains("open");
+    new MutationObserver(function () {
+      var o = wov0.classList.contains("open");
+      if (o && !wasWov && ctx && ctx.state === "running" && on && !bootVisible()) holySound();
+      wasWov = o;
+    }).observe(wov0, { attributes: true, attributeFilter: ["class", "hidden"] });
+  }
+  document.addEventListener("visibilitychange", function () { if (ctx) document.hidden ? fade(0) : apply(); });
+
+  // Soft effect on any normal button or link press (the 3D pad has its own sounds).
+  document.addEventListener("pointerdown", function (e) {
+    if (!live()) return;
+    var t = e.target && e.target.closest ? e.target.closest("button,a[href],.tab") : null;
+    if (!t || t.id === "sndb" || t.closest("#pad3d") || t.closest("#cropOv")) return;
+    if (t.classList.contains("pri")) tone(660, 0.08, "sine", 0.03, 990, 0.22);
+    else tone(760, 0.05, "sine", 0.022, 1040, 0.12);
+  }, true);
+
   window.playluSfx = {
     tick: function () { tone(880, 0.07, "sine", 0.03, 1320); },
-    sel: function () { tone(660, 0.09, "sine", 0.04, 990); setTimeout(function () { tone(990, 0.18, "sine", 0.035, 1480); }, 70); },
-    back: function () { tone(520, 0.1, "sine", 0.035, 330); },
+    sel: function () { tone(660, 0.09, "sine", 0.04, 990, 0.25); setTimeout(function () { tone(990, 0.2, "sine", 0.035, 1480, 0.3); }, 70); },
+    ok: function () { tone(659.25, 0.12, "sine", 0.045, 987.77, 0.3); setTimeout(function () { tone(987.77, 0.3, "sine", 0.04, 1318.51, 0.35); }, 90); },
+    back: function () { tone(520, 0.1, "sine", 0.035, 330, 0.2); },
+    err: function () { tone(210, 0.16, "triangle", 0.05, 150); },
+    open: function () { tone(420, 0.14, "sine", 0.035, 840, 0.3); },
+    boot: function () {
+      if (bootDone) return;
+      pendingBoot = true;
+      if (!ctx) { try { build(); } catch (e) { return; } }
+      if (ctx.state === "running") {
+        apply();
+        if (!unlocked) unlocked = true;
+        pendingBoot = false; bootDone = true; holyDone = true;
+        bootSound();
+      } else if (ctx.resume) {
+        ctx.resume().then(begin).catch(function () {});
+      }
+    },
+    holy: function () {
+      if (ctx && ctx.state === "running" && on) {
+        bootDone = true; holyDone = true;
+        holySound();
+      }
+    },
     toggle: function () {
-      on = !on; start(); apply();
+      on = !on; unlock(); apply();
       var b = document.getElementById("sndb");
       if (b) b.textContent = on ? "Sound on" : "Sound off";
       return on;
@@ -508,5 +675,23 @@
   };
   var sb = document.getElementById("sndb");
   if (sb) sb.addEventListener("click", function () { window.playluSfx.toggle(); });
+  // Try to start the boot sound without a click. Some browsers wait for a gesture.
+  setTimeout(function () { window.playluSfx && window.playluSfx.boot(); }, 320);
 })();
 
+// Boot splash: shows the Playlu logo with a fluid reveal when the homepage opens.
+(function () {
+  var boot = document.getElementById("boot");
+  if (!boot) return;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var t0 = Date.now(), hold = reduce ? 800 : 2900, outT = 0;
+  function finish() {
+    if (boot.classList.contains("out")) return;
+    boot.classList.add("out");
+    outT = setTimeout(function () { boot.hidden = true; }, 900);
+  }
+  setTimeout(finish, hold);
+  function skip() { if (Date.now() - t0 > 900) finish(); }
+  addEventListener("pointerdown", skip, { passive: true });
+  addEventListener("keydown", skip, { passive: true });
+})();
