@@ -15,8 +15,7 @@ export const UPGRADES=[
   {id:"regen",name:"Regen",d:(p,m)=>{const v=1.2*m;return`Heal ${fx(p.regen)}/s→${fx(p.regen+v)}/s`},a:(p,m)=>p.regen+=1.2*m},
   {id:"armor",name:"Armor",d:(p,m)=>{const v=rd(4*m);return`Armor ${p.armor}→${p.armor+v}`},a:(p,m)=>p.armor+=rd(4*m)},
   {id:"mag",name:"Magnet",d:(p,m)=>{const v=2.5*m;return`Pickup Range ${fx(p.mag)}→${fx(p.mag+v)}`},a:(p,m)=>p.mag+=2.5*m},
-  {id:"xp",name:"XP Gain",d:(p,m)=>`XP Mult ${rd(p.xpM*100)}%→${rd((p.xpM+.14*m)*100)}%`,a:(p,m)=>p.xpM+=.14*m},
-  {id:"dash",name:"Dash",d:(p,m)=>{const n=Math.max(.55,p.dashMax/(1+.15*m));return`Dash CD ${fx2(p.dashMax)}s→${fx2(n)}s`},a:(p,m)=>p.dashMax=Math.max(.55,p.dashMax/(1+.15*m))}
+  {id:"xp",name:"XP Gain",d:(p,m)=>`XP Mult ${rd(p.xpM*100)}%→${rd((p.xpM+.14*m)*100)}%`,a:(p,m)=>p.xpM+=.14*m}
 ];
 export const buildUpgradeCards=p=>{const pool=[...UPGRADES];return[0,1,2].map(()=>{const def=pool.splice((Math.random()*pool.length)|0,1)[0],rar=rollRarity(),m=rar.m*(def.b&&p.isCalcium?1.2:1);return{def,rar,m,lv:(p.counts[def.id]||0)+1,label:def.d(p,m)}})};
 export const applyUpgradeCard=(p,c)=>{c.def.a(p,c.m);p.counts[c.def.id]=(p.counts[c.def.id]||0)+1};

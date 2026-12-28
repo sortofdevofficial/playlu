@@ -1,3 +1,3 @@
 import*as T from"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 const M=c=>new T.MeshStandardMaterial({color:c,roughness:.85,flatShading:1}),tr=M(0x5c3a21),l1=M(0x166534),l2=M(0x15803d);
-export function createTree(s=1){const g=new T.Group(),t=new T.Mesh(new T.CylinderGeometry(.25*s,.38*s,1.8*s,5),tr);t.position.y=.9*s;t.castShadow=1;g.add(t);[[2,2.3,2.5,l1],[1.55,2.1,4,l2],[1.1,1.9,5.3,l1]].forEach(([r,h,y,m])=>{const n=new T.Mesh(new T.ConeGeometry(r*s,h*s,6),m);n.position.y=y*s;n.castShadow=1;g.add(n)});return{mesh:g,r:.6*s,h:1.8*s}}
+export function createTree(s=1){const g=new T.Group(),t=new T.Mesh(new T.CylinderGeometry(.25*s,.38*s,1.8*s,4),tr);t.position.y=.9*s;t.castShadow=1;g.add(t);[[2,2.3,2.5,l1],[1.55,2.1,4,l2],[1.1,1.9,5.3,l1]].forEach(([r,h,y,m])=>{const n=new T.Mesh(new T.ConeGeometry(r*s,h*s,5),m);n.position.y=y*s;n.castShadow=1;g.add(n)});return{mesh:g,r:.6*s,h:1.8*s}}

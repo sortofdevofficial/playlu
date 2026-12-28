@@ -1,4 +1,4 @@
-let mountBonkly=null;const loadMountBonkly=()=>mountBonkly||(mountBonkly=import("/game/Bonkly/game.js").then(m=>m.mountBonkly));
+let mountBonkly=null;const loadMountBonkly=()=>mountBonkly||(mountBonkly=import("/game/Bonkly/game.js?v=2").then(m=>m.mountBonkly));
 const [clk,ab,pb,gtb,lobby,playView,pv,gd,homeBtn,exitPlay,userChip,homeStats,hu,av,at,as,md,inb,oub,uf,ui,ub,st,thImg,af,ai,ap,pf,pfs,skipb,mb,ac,accOut,accIn,unCard,uct,admLink,wovEl,wovBox]=["clk","ab","pb","gtb","lobby","playView","profileView","gd","homeBtn","exitPlay","userChip","homeStats","hu","av","at","as","md","inb","oub","uf","ui","ub","st","thImg","af","ai","ap","pf","pfs","skipb","mb","ac","accOut","accIn","unCard","uct","admLink","wov","wovBox"].map(id=>document.getElementById(id));
 const API="https://data.wisp.uno",UID="playlu_uid",DEVKEY="playlu_dev",devKey=()=>{let v=localStorage.getItem(DEVKEY);if(!/^[a-f0-9]{32}$/.test(v||"")){const a=new Uint8Array(16);crypto.getRandomValues(a);v=[...a].map(b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(DEVKEY,v)}return v},uid=()=>Number(localStorage.getItem(UID))||0,api=async(p,o={},a=false)=>{const h={...(o.headers||{})};h["x-dev"]=devKey();if(o.body)h["Content-Type"]="application/json";if(a&&uid())h["x-uid"]=String(uid());const r=await fetch(API+p,{...o,headers:h}),j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||"HTTP "+r.status);e.status=r.status;if(r.status===401&&a)resetUser();throw e}return j};
 let u=null,k=null,mounted=0,openAt=0,bestS=0,joined=0,pt=0,signMode=0,signPhoto=null,vEmail="",pend={p:0,k:0,s:0},booting=!!uid(),stats={p:0,k:0,s:0,f:0,l:0};
@@ -137,7 +137,7 @@ const PADKKEY="playlu_padk",padK=()=>{const v=parseFloat(localStorage.getItem(PA
 const applyPadK=()=>{const v=padK();document.documentElement.style.setProperty("--padk",String(v));const s=document.getElementById("padSize"),o=document.getElementById("padSizeV");if(s)s.value=String(Math.round(v*100));if(o)o.textContent=Math.round(v*100)+"%"};
 const padSizeEl=document.getElementById("padSize");if(padSizeEl)padSizeEl.oninput=()=>{localStorage.setItem(PADKKEY,String(padSizeEl.value/100));applyPadK()};
 applyPadK();
-const padHoldKeys={up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight",ok:" ",tri:"e",sq:"Shift"};
+const padHoldKeys={up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight",ok:" ",tri:"e",sq:" "};
 const padKey=(k,down)=>{try{window.dispatchEvent(new KeyboardEvent(down?"keydown":"keyup",{key:k,bubbles:true,cancelable:true}))}catch{}};
 const padPress=(b,on)=>b&&b.classList.toggle("on",on);
 const padByName=a=>padEl?padEl.querySelector(`[data-act="${a}"]`):null;
