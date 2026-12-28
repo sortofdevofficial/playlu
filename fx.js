@@ -296,9 +296,13 @@
     s.laid = false;
     if (s.el.getBoundingClientRect().width > 2) buildNet(s);
   }
-  var netUsers = [];
+  var netUsers = [], netKey = "", netAt = 0, netBusy = false;
   function setUsers(us) {
-    netUsers = (us || []).slice();
+    us = us || [];
+    var key = us.map(function (x) { return x.i + ":" + (x.o ? 1 : 0) + ":" + (x.u || "") + ":" + (x.p ? x.p.length : 0); }).join(",");
+    if (key === netKey) return;
+    netKey = key;
+    netUsers = us.slice();
     var on = netUsers.filter(function (x) { return x.o; }).length;
     var cnt = document.getElementById("userCount");
     if (cnt) cnt.innerHTML = "Users signed up: <b>" + netUsers.length + "</b><span class=\"netdot\"></span>Online now: <b>" + on + "</b>";
@@ -306,9 +310,11 @@
     window.dispatchEvent(new CustomEvent("fxusers", { detail: netUsers }));
   }
   function refresh() {
+    if (netBusy) return;
+    netBusy = true; netAt = Date.now();
     fetch(API + "/api/users").then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d && d.users) setUsers(d.users); })
-      .catch(function () {});
+      .catch(function () {}).then(function () { netBusy = false; });
   }
   window.playluNet = { refresh: refresh, setUsers: setUsers };
   function netVisible(el) {
@@ -414,6 +420,12 @@
   }
   refresh();
   drawNets(0);
+  // Realtime users: read-only refresh while the network is on screen.
+  setInterval(function () {
+    if (document.hidden || netBusy || Date.now() - netAt < 6000) return;
+    var vis = [].some.call(document.querySelectorAll(".net"), function (el) { return el.offsetParent !== null && netVisible(el); });
+    if (vis) refresh();
+  }, 8000);
 
   // Pointer tilt on cards, tiles, and the home art.
   var TILT = ".pcard,.tile.sel,.ucard,.panel,.dc,.stx,.card";
