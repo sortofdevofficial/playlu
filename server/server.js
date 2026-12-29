@@ -428,7 +428,7 @@ const isAdmin = (req) => {
 
 app.get("/api/admin/users", (req, res) => {
   if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
-  res.json({ users: qa("SELECT * FROM users ORDER BY i").map((r) => ({ ...pack(r), dv: qa("SELECT d, ip, t FROM dev WHERE id = ? ORDER BY t ASC", r.i) })) });
+  res.json({ users: qa("SELECT * FROM users ORDER BY i").map((r) => ({ ...pack(r), g: gameSaves(r.i), dv: qa("SELECT d, ip, t FROM dev WHERE id = ? ORDER BY t ASC", r.i) })) });
 });
 
 app.put("/api/admin/users/:id", (req, res) => {
@@ -486,12 +486,14 @@ var api=async function(p,o){o=o||{};o.headers={"Content-Type":"application/json"
 var a=function(s){return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var dt=function(t){return t?new Date(t*1000).toLocaleString():"-"};
 var img=function(p){if(!p)return "";var u=p.indexOf("data:")===0||p.indexOf("http")===0?p:"/"+p.replace(/^\\//,"");return '<img src="'+a(u)+'">'};
+var gs=function(g){g=g&&g["1"];if(!g)return "-";var c=(g.c||{})["1"]||{};return '<div class="dv">Playtime: '+Math.floor(g.p||0)+'s<br>Best time: '+Math.floor(g.s||0)+'s<br>Calcium kills: '+(c.k||0)+'<br>Calcium playtime: '+Math.floor(c.p||0)+'s<br>First played: '+dt(g.j)+'<br>Last played: '+dt(g.l)+'</div>'};
 var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,i){return '<div>'+(i+1)+'. <span class="on">'+a(dt(x.t))+'</span> - '+a(x.d||"unknown device")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
 function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T()}}).catch(function(){}).then(function(){location.reload()})}
 async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
 async function del(id){if(!confirm("Delete user #"+id+"?"))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});st("Deleted #"+id);load()}catch(e){st(e.message)}}
-async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Saved devices (device and IP)</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
+async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Saved devices (device and IP)</th><th>Bonkly stats</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td>'+gs(x.g)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
 $("#bar").hidden=false;load();
+if(window.EventSource){var es=new EventSource("/api/events"),lt=0;es.onmessage=function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||d.t==="hello")return;var a=document.activeElement;if(a&&a.tagName==="INPUT")return;clearTimeout(lt);lt=setTimeout(load,400)}}
 </script></body></html>`;
 app.get("/admin", (req, res) => {
   const r = devUser(req, req.headers["x-uid"]) || devAdmin(req, req.headers["x-uid"]);
