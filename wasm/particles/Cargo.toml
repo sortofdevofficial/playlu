@@ -1,0 +1,19 @@
+[package]
+name = "particles"
+version = "0.1.0"
+edition = "2021"
+
+# Bonkly particle simulation. Compiled to WebAssembly and loaded by game.js.
+# Build: cargo build --release --target wasm32-unknown-unknown
+# Then copy target/wasm32-unknown-unknown/release/particles.wasm to game/Bonkly/wasm/particles.wasm
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
