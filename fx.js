@@ -11,6 +11,8 @@
   var tip = null;
   var bootEl = document.getElementById("boot");
   function bootUp() { return !!(bootEl && !bootEl.hidden && !bootEl.classList.contains("out")); }
+  var wovEl = document.getElementById("wov");
+  function wovUp() { return !!(wovEl && !wovEl.hidden && wovEl.classList.contains("open")); }
 
   function tipShow(x, y, text) {
     if (!tip) {
@@ -58,7 +60,7 @@
     gcx.fillStyle = gg; gcx.fillRect(0, 0, 64, 64);
     var draw = function (now) {
       requestAnimationFrame(draw);
-      if (document.hidden || document.body.classList.contains("play") || bootUp()) return;
+      if (document.hidden || document.body.classList.contains("play") || bootUp() || wovUp()) return;
       if (now - lastT < 32) return;
       lastT = now;
       t += reduce ? 0 : 0.0016;
@@ -147,7 +149,7 @@
   }
   function drawFluid(now) {
     requestAnimationFrame(drawFluid);
-    if (!fl || !fctx || document.hidden || document.body.classList.contains("play") || bootUp()) return;
+    if (!fl || !fctx || document.hidden || document.body.classList.contains("play") || bootUp() || wovUp()) return;
     if (!blobs.length && !bursts.length) { if (fCleared) return; fctx.clearRect(0, 0, FW, FH); fCleared = true; return; }
     if (now - lastF < 32) return;
     lastF = now;
@@ -729,11 +731,11 @@
   var boot = document.getElementById("boot");
   if (!boot) return;
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var t0 = Date.now(), hold = reduce ? 700 : 2300, outT = 0;
+  var t0 = Date.now(), hold = reduce ? 400 : 950, outT = 0;
   function finish() {
     if (boot.classList.contains("out")) return;
     boot.classList.add("out");
-    outT = setTimeout(function () { boot.hidden = true; }, 600);
+    outT = setTimeout(function () { boot.hidden = true; }, 340);
   }
   setTimeout(finish, hold);
   function skip() { if (Date.now() - t0 > 500) finish(); }
