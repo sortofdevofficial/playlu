@@ -1,8 +1,11 @@
 import*as T from"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-// One shared texture, material and geometry set for every blobby. Spawning only makes meshes.
-const tc=document.createElement("canvas");tc.width=tc.height=8;{const x=tc.getContext("2d");for(let b=0;b<8;b++)for(let a=0;a<8;a++){const v=((a*5+b*3)^(a+b*7))%7;x.fillStyle=v<2?"#15803d":v<5?"#22c55e":"#4ade80";x.fillRect(a,b,1,1)}}
-const tex=new T.CanvasTexture(tc);tex.magFilter=tex.minFilter=T.NearestFilter;
-const mat=new T.MeshStandardMaterial({color:0x22c55e,map:tex,roughness:.85,flatShading:1}),mEye=new T.MeshBasicMaterial({color:0xffffff}),mDark=new T.MeshBasicMaterial({color:0x0b1220}),mTeeth=new T.MeshBasicMaterial({color:new T.Color(0xfff8e1).multiplyScalar(1.15)}),mTongue=new T.MeshStandardMaterial({color:0xff6b9c,roughness:.55,flatShading:1}),mCrease=new T.MeshBasicMaterial({color:0xd1306a});
+// One shared slime texture, materials and geometry set for every blobby. Spawning only makes meshes.
+// Slime texture: many green shades, from deep goo to bright lime shine.
+const tc=document.createElement("canvas");tc.width=tc.height=16;{const x=tc.getContext("2d"),pal=["#0b6b34","#128a42","#16a34a","#22c55e","#4ade80","#86efac","#a3e635","#0e7490"];for(let b=0;b<16;b++)for(let a=0;a<16;a++){const n=((a*7+b*13)^((a+3)*b*5))%23;x.fillStyle=pal[n%pal.length];x.fillRect(a,b,1,1)}for(let i=0;i<9;i++){x.fillStyle="#d9f99d";x.fillRect((i*5+2)%16,(i*11+4)%16,1,1)}}
+const tex=new T.CanvasTexture(tc);tex.magFilter=tex.minFilter=T.NearestFilter;tex.colorSpace=T.SRGBColorSpace;
+// Translucent slime look: low roughness, soft inner green glow, mostly clear.
+const mat=new T.MeshStandardMaterial({color:0x4ade80,map:tex,roughness:.18,metalness:.05,emissive:0x0a5c2e,emissiveIntensity:.4,transparent:1,opacity:.9,flatShading:1});mat.userData.olT=1;
+const mEye=new T.MeshBasicMaterial({color:0xffffff}),mDark=new T.MeshBasicMaterial({color:0x0b1220}),mTeeth=new T.MeshBasicMaterial({color:new T.Color(0xfff8e1).multiplyScalar(1.15)}),mTongue=new T.MeshStandardMaterial({color:0xff6b9c,roughness:.45,flatShading:1}),mCrease=new T.MeshBasicMaterial({color:0xd1306a});
 // Shared geometry. Big googly eye, tiny eye, pupils, buck teeth, tongue.
 const gTorso=new T.IcosahedronGeometry(.56,1),gDome=new T.IcosahedronGeometry(.42,1),gEyeW=new T.IcosahedronGeometry(.15,1),gPup=new T.BoxGeometry(.09,.1,.05),gTeeth=new T.BoxGeometry(.12,.055,.04),gMouth=new T.BoxGeometry(.24,.07,.04),gTongue=new T.CapsuleGeometry(.07,.2,2,5).rotateX(Math.PI/2),gCrease=new T.BoxGeometry(.022,.02,.22),gSeg1=new T.BoxGeometry(.16,.34,.16),gSeg2=new T.BoxGeometry(.12,.26,.12);
 export function createBlobby(){
@@ -13,7 +16,7 @@ export function createBlobby(){
   // Bug eyes: one big, one small. Pupils look in different ways.
   const eye=(x,y,z,s,px,py)=>{const e=B(gEyeW,mEye,1);e.position.set(x,y,z);e.scale.setScalar(s);const p=B(gPup,mDark,1);p.position.set(px,py,.13);e.add(p);head.add(e);return e};
   eye(-.16,.10,.30,.95,.04,.045);eye(.17,.05,.32,.76,-.04,-.045);
-  // Goofy open mouth, two buck teeth, tongue hanging out and down.
+  // Goofy open mouth, buck teeth, tongue hanging out and down.
   const mo=B(gMouth,mDark,1);mo.position.set(0,-.175,.35);head.add(mo);
   const tt=B(gTeeth,mTeeth,1);tt.position.set(0,-.15,.375);head.add(tt);
   const tongue=new T.Group();tongue.position.set(0,-.185,.36);

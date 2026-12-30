@@ -1,6 +1,11 @@
 import*as T from"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-const M=(c,r=.85)=>new T.MeshStandardMaterial({color:c,roughness:r,flatShading:1}),bk=M(0x7c4a24,.9),be=M(0xd6b385,.8),ms=M(0x3f6212,.9),tw=M(0x4a2e16,.9),
-mEye=new T.MeshBasicMaterial({color:0xffffff}),mDark=new T.MeshBasicMaterial({color:0x0b1220}),mTt=new T.MeshBasicMaterial({color:new T.Color(0xfff8e1).multiplyScalar(1.15)}),mTongue=new T.MeshStandardMaterial({color:0xff6b9c,roughness:.55,flatShading:1}),mCrease=new T.MeshBasicMaterial({color:0xd1306a});
+// Shared log textures: many brown bark shades, light cut-wood rings, moss greens.
+const tx=c=>{const t=new T.CanvasTexture(c);t.magFilter=t.minFilter=T.NearestFilter;t.colorSpace=T.SRGBColorSpace;return t};
+const barkC=document.createElement("canvas");barkC.width=barkC.height=16;{const x=barkC.getContext("2d"),pal=["#2e1a0c","#4a2c14","#5c3618","#7c4a24","#8f5a2b","#a86b35","#b98044","#3a2210"];for(let b=0;b<16;b++)for(let a=0;a<16;a++){const n=((a*3+b*11)^((b+2)*a*7))%19;x.fillStyle=pal[n%pal.length];x.fillRect(a,b,1,1)}for(let i=0;i<3;i++){x.fillStyle="#c8965a";x.fillRect(3,i*5+2,10,1)}}
+const capC=document.createElement("canvas");capC.width=capC.height=16;{const x=capC.getContext("2d"),pal=["#b98d5c","#c9a06c","#d6b385","#e2c39a","#a67c4e","#8a6238"];for(let b=0;b<16;b++)for(let a=0;a<16;a++){const d=Math.hypot(a-7.5,b-7.5);x.fillStyle=pal[(Math.floor(d*1.3)+((a+b)%2?1:0))%pal.length];x.fillRect(a,b,1,1)}}
+const mossC=document.createElement("canvas");mossC.width=mossC.height=8;{const x=mossC.getContext("2d"),pal=["#14532d","#166534","#3f6212","#4d7c0f","#65a30d"];for(let b=0;b<8;b++)for(let a=0;a<8;a++){x.fillStyle=pal[((a*5+b*3)^(a+b*7))%pal.length];x.fillRect(a,b,1,1)}}
+const M=(c,r=.85)=>new T.MeshStandardMaterial({color:c,roughness:r,flatShading:1}),bk=new T.MeshStandardMaterial({map:tx(barkC),color:0xffffff,roughness:.82,flatShading:1}),be=new T.MeshStandardMaterial({map:tx(capC),color:0xffffff,roughness:.7,flatShading:1}),ms=new T.MeshStandardMaterial({map:tx(mossC),color:0xffffff,roughness:.9,flatShading:1}),tw=new T.MeshStandardMaterial({map:tx(barkC),color:0xb88a5a,roughness:.88,flatShading:1}),
+mEye=new T.MeshBasicMaterial({color:0xffffff}),mDark=new T.MeshBasicMaterial({color:0x0b1220}),mTt=new T.MeshBasicMaterial({color:new T.Color(0xfff8e1).multiplyScalar(1.15)}),mTongue=new T.MeshStandardMaterial({color:0xff6b9c,roughness:.45,flatShading:1}),mCrease=new T.MeshBasicMaterial({color:0xd1306a});
 // Shared geometry for every loggy. Spawning only makes meshes.
 // The face sits in its own group so it stays upright while the log rolls.
 const gC=new T.CylinderGeometry(.43,.43,1.3,6),gM=new T.BoxGeometry(.85,.12,.45),gT=new T.CylinderGeometry(.04,.06,.38,4),
