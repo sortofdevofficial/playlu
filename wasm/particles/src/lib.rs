@@ -92,3 +92,36 @@ pub extern "C" fn step(dt: f32) -> u32 {
         any
     }
 }
+
+// Terrain height grid: (S+1) x (S+1) floats, copied from the page once at load.
+// Same numbers as the JS terrain grid: R = 210, S = 72.
+pub const S: i32 = 72;
+pub const R: f32 = 210.0;
+const GN: usize = ((S + 1) * (S + 1)) as usize;
+static mut HG: [f32; GN] = [0.0; GN];
+
+#[no_mangle]
+pub extern "C" fn hg_ptr() -> *mut f32 {
+    ptr!(HG)
+}
+
+// Ground height at x, z: bilinear sample of the height grid.
+#[no_mangle]
+pub extern "C" fn gy(x: f32, z: f32) -> f32 {
+    unsafe {
+        let hg = ptr!(HG);
+        let sf = S as f32;
+        let gx = ((x + R) / (R * 2.0) * sf).clamp(0.0, sf - 1e-4);
+        let gz = ((z + R) / (R * 2.0) * sf).clamp(0.0, sf - 1e-4);
+        let ix = gx as i32;
+        let iz = gz as i32;
+        let fx = gx - ix as f32;
+        let fz = gz - iz as f32;
+        let i = (iz * (S + 1) + ix) as usize;
+        let st = (S + 1) as usize;
+        *hg.add(i) * (1.0 - fx) * (1.0 - fz)
+            + *hg.add(i + 1) * fx * (1.0 - fz)
+            + *hg.add(i + st) * (1.0 - fx) * fz
+            + *hg.add(i + st + 1) * fx * fz
+    }
+}
