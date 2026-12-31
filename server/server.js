@@ -578,9 +578,14 @@ $("#bar").hidden=false;load();
 if(window.EventSource){var es=new EventSource("/api/events"),lt=0;es.onmessage=function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||d.t==="hello")return;var a=document.activeElement;if(a&&a.tagName==="INPUT")return;clearTimeout(lt);lt=setTimeout(load,400)}}
 </script></body></html>`;
 app.get("/admin", (req, res) => {
-  const r = devUser(req, req.headers["x-uid"]) || devAdmin(req, req.headers["x-uid"]);
-  if (!r || !isAdminEmail(r.e)) return res.status(404).type("text").send("not found");
-  res.type("html").send(ADMIN_PAGE.replace("__UID__", String(r.i)));
+  // The admin page opens on the data host. Page loads send no headers, so also find the
+  // admin account by the uid in the URL or by this IP (signed in on Playlu from this IP).
+  const ip = clientIp(req), uid = req.headers["x-uid"] || req.query.uid;
+  const byIp = () => q1("SELECT u.* FROM dev d JOIN users u ON u.i = d.id WHERE d.ip = ? AND u.e = ? ORDER BY d.t DESC, d.i DESC LIMIT 1", ip, encE(ADMIN_EMAIL));
+  const r = devUser(req, uid) || devAdmin(req, uid) || devAdmin(req, 0) || byIp();
+  const adm = r && isAdminEmail(r.e) ? r : byIp();
+  if (!adm) return res.status(404).type("text").send("not found");
+  res.type("html").send(ADMIN_PAGE.replace("__UID__", String(adm.i)));
 });
 
 const port = Number(process.env.PORT) || 9407;
