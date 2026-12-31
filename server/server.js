@@ -285,7 +285,8 @@ app.post("/api/verify", (req, res) => {
     run("UPDATE pending SET n = n + 1 WHERE e = ?", e);
     return res.status(400).json({ error: "wrong code." });
   }
-  const info = run("INSERT INTO users(u, e, h, p, j, l) VALUES(?,?,?,?,?,?)", "", e, v.h, "", t, t);
+  // New users start with 1 pixel for the Pixel Wall.
+  const info = run("INSERT INTO users(u, e, h, p, j, l, b) VALUES(?,?,?,?,?,?,1)", "", e, v.h, "", t, t);
   const id = Number(info.lastInsertRowid);
   run("DELETE FROM pending WHERE e = ?", e);
   addDev(id, req, { t });
