@@ -67,6 +67,23 @@ const SCHEMA = `
     k1 INTEGER NOT NULL DEFAULT 0,
     p1 INTEGER NOT NULL DEFAULT 0
   );
+  CREATE TABLE IF NOT EXISTS px (
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    c INTEGER NOT NULL,
+    u INTEGER NOT NULL DEFAULT 0,
+    t INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (x, y)
+  );
+  CREATE TABLE IF NOT EXISTS pxl (
+    i INTEGER PRIMARY KEY AUTOINCREMENT,
+    t INTEGER NOT NULL,
+    u INTEGER NOT NULL DEFAULT 0,
+    o INTEGER NOT NULL DEFAULT 0,
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    c INTEGER NOT NULL
+  );
 `;
 const q1 = (sql, ...p) => db.prepare(sql).get(...p);
 const qa = (sql, ...p) => db.prepare(sql).all(...p);
@@ -369,6 +386,31 @@ const gameSaves = (id) => {
   return out;
 };
 
+// Pixel wall (32 x 16). px = pixels now: x, y, color (0xRRGGBB), owner user id (u), time placed (t).
+// pxl = change log: t = unix time, u = user id that placed or removed it, o = owner user id on place
+// (0 on remove), x, y, c = color (0xRRGGBB) or -1 when the pixel was removed.
+const PXW = 32, PXH = 16;
+app.get("/api/px", (req, res) => {
+  res.json({ w: PXW, h: PXH, p: qa("SELECT x, y, c FROM px ORDER BY y, x").map((r) => [r.x, r.y, r.c]) });
+});
+app.get("/api/admin/px", (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
+  res.json({ p: qa("SELECT x, y, c, u, t FROM px ORDER BY y, x"), l: qa("SELECT t, u, o, x, y, c FROM pxl ORDER BY i DESC LIMIT 50") });
+});
+app.post("/api/admin/px", (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
+  const b = req.body || {}, x = Number(b.x), y = Number(b.y), c = Number(b.c);
+  const u = Math.max(0, Math.floor(Number(b.u) || 0)), o = Math.max(0, Math.floor(Number(b.o) || 0));
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= PXW || y >= PXH) return res.status(400).json({ error: "bad x or y" });
+  if (!Number.isInteger(c) || c < -1 || c > 0xffffff) return res.status(400).json({ error: "bad color" });
+  const t = now();
+  if (c < 0) run("DELETE FROM px WHERE x = ? AND y = ?", x, y);
+  else run("INSERT INTO px(x, y, c, u, t) VALUES(?,?,?,?,?) ON CONFLICT(x, y) DO UPDATE SET c = excluded.c, u = excluded.u, t = excluded.t", x, y, c, o, t);
+  run("INSERT INTO pxl(t, u, o, x, y, c) VALUES(?,?,?,?,?,?)", t, u, o, x, y, c);
+  broadcast({ t: "px" });
+  res.json({ ok: 1 });
+});
+
 app.get("/api/users/:id", (req, res) => {
   const r = userById(req.params.id);
   if (!r) return res.status(404).json({ error: "not found" });
@@ -477,6 +519,13 @@ const ADMIN_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name=
 <style>body{font:14px system-ui;background:#111;color:#eee;margin:0;padding:20px}input,button{padding:6px 8px;border-radius:6px;border:1px solid #444;background:#1b1b1b;color:#eee;font:inherit}button{cursor:pointer}table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border-bottom:1px solid #333;padding:6px;text-align:left;vertical-align:middle}img{width:36px;height:36px;border-radius:8px;object-fit:cover}.nu,.ne{width:130px}.np{width:110px}.dv{max-width:230px;font-size:12px;color:#bbb}.dv div{margin:2px 0}.dv .on{color:#4ade80}#login input[type=email]{width:230px}#login input[type=password]{width:150px}</style></head><body>
 <h2>Playlu Admin</h2>
 <div id="bar" hidden><button onclick="load()">Refresh</button> <button onclick="logout()">Sign out</button> <span id="st"></span></div>
+<h3 style="margin-top:18px">Pixel wall (32 x 16)</h3>
+<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+<canvas id="pxc" width="320" height="160" style="border:1px solid #444;image-rendering:pixelated;cursor:crosshair"></canvas>
+<div><div>X <input id="pxx" type="number" min="0" max="31" value="0" style="width:56px"> Y <input id="pxy" type="number" min="0" max="15" value="0" style="width:56px"> Color <input id="pxcl" type="color" value="#ffffff"> Owner id <input id="pxu" type="number" min="0" value="0" style="width:72px"></div>
+<div style="margin-top:8px"><button onclick="pxSet(0)">Place pixel</button> <button onclick="pxSet(-1)">Remove pixel</button></div>
+<div id="pxm" style="margin-top:6px;color:#bbb;font-size:12px"></div>
+<div id="pxl" style="margin-top:8px;font-size:12px;color:#bbb;max-height:160px;overflow:auto"></div></div></div>
 <table id="t"></table>
 <script>
 var $=function(s){return document.querySelector(s)};
@@ -491,7 +540,12 @@ var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,
 function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T()}}).catch(function(){}).then(function(){location.reload()})}
 async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
 async function del(id){if(!confirm("Delete user #"+id+"?"))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});st("Deleted #"+id);load()}catch(e){st(e.message)}}
-async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Saved devices (device and IP)</th><th>Bonkly stats</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td>'+gs(x.g)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}}
+async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Saved devices (device and IP)</th><th>Bonkly stats</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td>'+gs(x.g)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}pxLoad()}
+var PXC=document.getElementById("pxc"),PXG=PXC.getContext("2d"),PXD=[];
+function pxDraw(){PXG.fillStyle="#0b0f18";PXG.fillRect(0,0,320,160);PXD.forEach(function(p){PXG.fillStyle="#"+("000000"+p.c.toString(16)).slice(-6);PXG.fillRect(p.x*10,p.y*10,10,10)});PXG.strokeStyle="rgba(255,255,255,.08)";PXG.beginPath();for(var i=1;i<32;i++){PXG.moveTo(i*10+.5,0);PXG.lineTo(i*10+.5,160)}for(var j=1;j<16;j++){PXG.moveTo(0,j*10+.5);PXG.lineTo(320,j*10+.5)}PXG.stroke()}
+function pxLoad(){api("/api/admin/px").then(function(d){PXD=d.p||[];pxDraw();$("#pxl").innerHTML=(d.l||[]).map(function(x){return '<div>'+(x.t?new Date(x.t*1000).toLocaleString():"-")+' - ('+x.x+','+x.y+') - '+(x.c<0?"removed":"#"+("000000"+x.c.toString(16)).slice(-6))+' - by #'+x.u+(x.c<0?"":" - owner #"+x.o)+'</div>'}).join("")||"No changes yet."}).catch(function(e){$("#pxm").textContent=e.message})}
+PXC.onclick=function(e){var r=PXC.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*32),y=Math.floor((e.clientY-r.top)/r.height*16);$("#pxx").value=x;$("#pxy").value=y;$("#pxm").textContent="Picked "+x+","+y};
+function pxSet(c){var x=+$("#pxx").value,y=+$("#pxy").value,u=+$("#pxu").value||0;api("/api/admin/px",{method:"POST",body:JSON.stringify({x:x,y:y,c:c<0?-1:parseInt($("#pxcl").value.slice(1),16),u:+T(),o:c<0?0:u})}).then(function(){$("#pxm").textContent=(c<0?"Removed ":"Placed ")+x+","+y;pxLoad()}).catch(function(e){$("#pxm").textContent=e.message})}
 $("#bar").hidden=false;load();
 if(window.EventSource){var es=new EventSource("/api/events"),lt=0;es.onmessage=function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||d.t==="hello")return;var a=document.activeElement;if(a&&a.tagName==="INPUT")return;clearTimeout(lt);lt=setTimeout(load,400)}}
 </script></body></html>`;
