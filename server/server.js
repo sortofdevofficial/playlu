@@ -1,7 +1,7 @@
 // Playlu account server for Wispbyte. Node 22.5+ (node:sqlite), express only.
 // Data: playlu.db (SQLite). Profile pictures are saved as data URLs in users.p.
 // Short names:
-//   users(i=id, u=username, e=email, h=password hash, p=picture data URL, j=first time at Playlu, l=last login/seen at Playlu, o=online now 1 or offline 0)
+//   users(i=id, u=username, e=email, h=password hash, p=picture data URL, j=first time at Playlu, l=last login/seen at Playlu, o=online now 1 or offline 0, b=pixel balance)
 //   games: fixed in code, game 1 = Bonkly (GAMES), character 1 = Calcium (CHARS)
 //   game1(u=user id, p=total Bonkly playtime, s=best time, j=first time in Bonkly, l=last time in Bonkly,
 //         k1=kills with character 1 (Calcium), p1=playtime with character 1)
@@ -40,7 +40,8 @@ const SCHEMA = `
     p TEXT NOT NULL DEFAULT '',
     j INTEGER NOT NULL DEFAULT 0,
     l INTEGER NOT NULL DEFAULT 0,
-    o INTEGER NOT NULL DEFAULT 0
+    o INTEGER NOT NULL DEFAULT 0,
+    b INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS dev (
     i INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -170,7 +171,7 @@ const devName = (ua = "") => {
 };
 // First time at Playlu (j) and last login at Playlu (l) are saved on the user row.
 // pack returns the previous login time (pl) so the page can say "you logged in after X".
-const pack = (r, prev) => ({ i: r.i, u: r.u || "", p: r.p || "", e: decE(r.e), j: r.j || 0, l: r.l || 0, o: r.o ? 1 : 0, pl: prev || 0, a: isAdminEmail(r.e) ? 1 : 0 });
+const pack = (r, prev) => ({ i: r.i, u: r.u || "", p: r.p || "", e: decE(r.e), j: r.j || 0, l: r.l || 0, o: r.o ? 1 : 0, b: r.b || 0, pl: prev || 0, a: isAdminEmail(r.e) ? 1 : 0 });
 const touch = (r, t) => {
   const prev = r.l || 0;
   run("UPDATE users SET j = CASE WHEN j = 0 THEN ? ELSE j END, l = ?, o = 1 WHERE i = ?", t, t, r.i);
@@ -217,6 +218,7 @@ db.exec(SCHEMA);
 // Small column checks for older databases: users.o = online now (1) or offline (0); dev.k = browser device key.
 try { db.exec("ALTER TABLE users ADD COLUMN o INTEGER NOT NULL DEFAULT 0"); } catch {}
 try { db.exec("ALTER TABLE dev ADD COLUMN k TEXT NOT NULL DEFAULT ''"); } catch {}
+try { db.exec("ALTER TABLE users ADD COLUMN b INTEGER NOT NULL DEFAULT 0"); } catch {}
 
 function need(req, res, next) {
   const r = devUser(req, req.headers["x-uid"]);
@@ -394,6 +396,27 @@ const PXMAX = 999999;
 app.get("/api/px", (req, res) => {
   res.json({ p: qa("SELECT x, y, c FROM px ORDER BY y, x").map((r) => [r.x, r.y, r.c]) });
 });
+// Place a pixel with your pixel balance (users.b). Costs 1 pixel. Body: x, y, c (0xRRGGBB).
+app.post("/api/px", need, (req, res) => {
+  const b = req.body || {}, x = Number(b.x), y = Number(b.y), c = Number(b.c);
+  if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > PXMAX || Math.abs(y) > PXMAX) return res.status(400).json({ error: "bad x or y" });
+  if (!Number.isInteger(c) || c < 0 || c > 0xffffff) return res.status(400).json({ error: "bad color" });
+  const r = userById(req.id);
+  if (!r || !(r.b > 0)) return res.status(400).json({ error: "no pixels left. buy pixels in Discord." });
+  const t = now();
+  run("UPDATE users SET b = b - 1 WHERE i = ?", req.id);
+  run("INSERT INTO px(x, y, c, u, t) VALUES(?,?,?,?,?) ON CONFLICT(x, y) DO UPDATE SET c = excluded.c, u = excluded.u, t = excluded.t", x, y, c, req.id, t);
+  run("INSERT INTO pxl(t, u, o, x, y, c) VALUES(?,?,?,?,?,?)", t, req.id, req.id, x, y, c);
+  broadcast({ t: "px" });
+  res.json({ ok: 1, b: r.b - 1, t });
+});
+// History of one pixel: l = last 20 changes [t, name of user, name of owner if other, color or -1].
+app.get("/api/pxlog", (req, res) => {
+  const x = Number(req.query.x), y = Number(req.query.y);
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return res.status(400).json({ error: "bad x or y" });
+  const nm = (id) => { const r = userById(id); return r ? (r.u || "User #" + r.i) : (id ? "User #" + id : ""); };
+  res.json({ l: qa("SELECT t, u, o, c FROM pxl WHERE x = ? AND y = ? ORDER BY i DESC LIMIT 20", x, y).map((r) => [r.t, nm(r.u), r.o && r.o !== r.u ? nm(r.o) : "", r.c]) });
+});
 app.get("/api/admin/px", (req, res) => {
   if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
   res.json({ p: qa("SELECT x, y, c, u, t FROM px ORDER BY y, x"), l: qa("SELECT t, u, o, x, y, c FROM pxl ORDER BY i DESC LIMIT 50") });
@@ -416,7 +439,7 @@ app.get("/api/users/:id", (req, res) => {
   const r = userById(req.params.id);
   if (!r) return res.status(404).json({ error: "not found" });
   const online = r.o && (r.l || 0) > now() - 120 ? 1 : 0;
-  res.json({ i: r.i, u: r.u || "", p: r.p || "", j: r.j || 0, l: r.l || 0, o: online, g: gameSaves(r.i) });
+  res.json({ i: r.i, u: r.u || "", p: r.p || "", j: r.j || 0, l: r.l || 0, o: online, b: r.b || 0, g: gameSaves(r.i) });
 });
 
 // Save Bonkly (game 1) data into game1: add playtime and kills, keep the best time,
@@ -511,6 +534,7 @@ app.put("/api/admin/users/:id", (req, res) => {
     h = salt + ":" + hash(b.pw, salt);
   }
   run("UPDATE users SET u = ?, e = ?, p = ?, h = ? WHERE i = ?", name, email, photo, h, r.i);
+  if (b.b !== undefined) run("UPDATE users SET b = ? WHERE i = ?", Math.max(0, Math.floor(Number(b.b) || 0)), r.i);
   broadcast({ t: "users" });
   broadcast({ t: "game", id: r.i });
   res.json({ ok: 1, ...pack(userById(r.i)) });
@@ -539,9 +563,9 @@ var img=function(p){if(!p)return "";var u=p.indexOf("data:")===0||p.indexOf("htt
 var gs=function(g){g=g&&g["1"];if(!g)return "-";var c=(g.c||{})["1"]||{};return '<div class="dv">Playtime: '+Math.floor(g.p||0)+'s<br>Best time: '+Math.floor(g.s||0)+'s<br>Calcium kills: '+(c.k||0)+'<br>Calcium playtime: '+Math.floor(c.p||0)+'s<br>First played: '+dt(g.j)+'<br>Last played: '+dt(g.l)+'</div>'};
 var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,i){return '<div>'+(i+1)+'. <span class="on">'+a(dt(x.t))+'</span> - '+a(x.d||"unknown device")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
 function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T()}}).catch(function(){}).then(function(){location.reload()})}
-async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
+async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;b.b=+tr.querySelector(".nb").value||0;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
 async function del(id){if(!confirm("Delete user #"+id+"?"))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});st("Deleted #"+id);load()}catch(e){st(e.message)}}
-async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Saved devices (device and IP)</th><th>Bonkly stats</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td>'+devs(x.dv)+'</td><td>'+gs(x.g)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}pxLoad()}
+async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Pixels</th><th>Saved devices (device and IP)</th><th>Bonkly stats</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td><input class=\"nb\" type=\"number\" min=\"0\" value=\"'+(x.b||0)+'\" style=\"width:60px\"></td><td>'+devs(x.dv)+'</td><td>'+gs(x.g)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}pxLoad()}
 var PXC=document.getElementById("pxc"),PXG=PXC.getContext("2d"),PXD=[],PXV=[0,0];
 function pxDraw(){var ox=PXV[0]-16,oy=PXV[1]-8;PXG.fillStyle="#0b0f18";PXG.fillRect(0,0,320,160);PXD.forEach(function(p){var sx=(p.x-ox)*10,sy=(p.y-oy)*10;if(sx<-10||sy<-10||sx>320||sy>160)return;PXG.fillStyle="#"+("000000"+p.c.toString(16)).slice(-6);PXG.fillRect(sx,sy,10,10)});PXG.strokeStyle="rgba(255,255,255,.08)";PXG.beginPath();for(var i=1;i<32;i++){PXG.moveTo(i*10+.5,0);PXG.lineTo(i*10+.5,160)}for(var j=1;j<16;j++){PXG.moveTo(0,j*10+.5);PXG.lineTo(320,j*10+.5)}PXG.stroke()}
 function pxCenter(){PXV=[+$("#pxx").value||0,+$("#pxy").value||0];pxDraw()}

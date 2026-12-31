@@ -180,6 +180,21 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 .pxctl button{width:34px;height:34px;border-radius:10px;border:1px solid var(--ln2);background:rgba(8,12,20,.85);color:#eaf2ff;font:700 1rem var(--display);cursor:pointer}
 .pxctl button:hover{border-color:rgba(255,255,255,.45)}
 .pxhint{font-family:var(--mono);font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mt);text-align:center}
+.pxbal{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-top:.2rem}
+.pxhp{position:absolute;top:.7rem;right:.7rem;width:min(250px,64%);max-height:calc(100% - 3.6rem);overflow-y:auto;display:flex;flex-direction:column;gap:.35rem;padding:.6rem .7rem;border-radius:14px;background:rgba(8,12,20,.94);border:1px solid var(--ln2);box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:.72rem}
+.pxht{display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mt2)}
+.pxht button{background:none;border:0;color:var(--mt2);font-size:1rem;cursor:pointer;line-height:1}
+.pxhf{display:flex;align-items:center;gap:.4rem}
+.pxhf input[type=color]{width:30px;height:28px;padding:0;border:1px solid var(--ln2);border-radius:8px;background:none;flex:0 0 auto;cursor:pointer}
+.pxhf button{flex:1;padding:.42rem .6rem;border-radius:9px;border:1px solid rgba(74,222,128,.4);background:rgba(74,222,128,.18);color:#dcfce7;font:700 .7rem var(--display);cursor:pointer}
+.pxhf button:disabled{opacity:.45;cursor:default}
+.pxr{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;padding-top:.3rem;border-top:1px solid var(--ln);font-size:.68rem;color:var(--mt2)}
+.pxr b{color:#fff;font-weight:600}
+.pxr i{font-style:normal;color:var(--mt)}
+.pxr span:last-child{margin-left:auto;font-family:var(--mono);font-size:.6rem;color:var(--mt)}
+.pxs{display:inline-block;width:10px;height:10px;border-radius:3px;border:1px solid var(--ln2);flex:0 0 auto}
+.pxc0{display:flex;align-items:center;gap:.4rem;font-family:var(--mono);font-size:.64rem;color:var(--mt2)}
+.pxhm{font-size:.66rem;color:var(--mt)}
 
 /* discord community */
 .dc-sec{width:100%;display:flex;justify-content:center}
@@ -536,13 +551,19 @@ footer a:hover{color:var(--accent)}
     <div class="pv-body">
       <div class="pxwrap">
         <div class="pxbar">
-          <div class="pxinfo"><b>1 pixel = ₹1 or $0.01</b><span>Talk in our Discord server to buy pixels.</span></div>
+          <div class="pxinfo"><b>1 pixel = ₹1 or $0.01</b><span>Talk in our Discord server to buy pixels.</span><span class="pxbal" id="pxBal"></span></div>
           <button class="pxw-b" id="pxBuy" type="button">Buy on Discord</button>
         </div>
         <div class="pxvp">
           <canvas id="pxc" aria-label="Playlu pixel wall"></canvas>
           <div class="pxco" id="pxco">0, 0</div>
           <div class="pxctl"><button id="pxIn" type="button" aria-label="Zoom in">+</button><button id="pxOut" type="button" aria-label="Zoom out">−</button><button id="pxCen" type="button" aria-label="Back to 0, 0">◎</button></div>
+          <div class="pxhp" id="pxh" hidden>
+            <div class="pxht"><span id="pxht">Pixel</span><button id="pxhx" type="button" aria-label="Close">×</button></div>
+            <div id="pxhc"></div>
+            <div class="pxhf" id="pxhf" hidden><input id="pxCol" type="color" value="#ffffff"/><button id="pxPl" type="button">Place (1 pixel)</button></div>
+            <div class="pxhm" id="pxhm"></div>
+          </div>
         </div>
         <div class="pxhint">Drag to move · Scroll or + − to zoom</div>
       </div>
@@ -681,6 +702,6 @@ footer a:hover{color:var(--accent)}
 </script>
 <script src="/fx.js?v=14" defer></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="/c.js?v=61"></script>
+<script type="module" src="/c.js?v=62"></script>
 </body>
 </html>
