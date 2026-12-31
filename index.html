@@ -165,16 +165,21 @@ main#lobby{flex:1;min-height:0;display:flex;flex-direction:column;position:relat
 .stx-ico{position:absolute;top:50%;right:.8rem;transform:translateY(-50%);width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(90,174,255,.14);border:1px solid rgba(90,174,255,.25);color:var(--accent)}
 .stx-ico .ico{width:15px;height:15px}
 
-/* pixel wall on home */
-.pxw{display:flex;align-items:center;gap:1rem;flex:0 0 auto;margin-bottom:clamp(.5rem,1.2vh,.9rem);padding:.55rem .7rem;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid var(--ln)}
-.pxw-i{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
-.pxw-t{font-family:var(--mono);font-size:.58rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mt)}
-.pxw-d{font-size:.82rem;color:var(--mt2);line-height:1.35}
-.pxw-d b{color:#fff}
-.pxw-b{padding:.42rem .9rem;border-radius:999px;border:1px solid rgba(88,101,242,.5);background:rgba(88,101,242,.3);color:#eef0ff;font:700 .74rem var(--display);cursor:pointer;transition:background .18s ease}
+/* pixel wall tab */
+#pvPx .pv-body{align-items:stretch;justify-content:flex-start;padding-top:.4rem;padding-bottom:1.2rem}
+.pxwrap{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:.7rem}
+.pxbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.pxinfo{display:flex;flex-direction:column;gap:.15rem;font-size:.86rem;color:var(--mt2)}
+.pxinfo b{color:#fff;font-family:var(--display);font-size:1rem}
+.pxw-b{padding:.5rem 1rem;border-radius:999px;border:1px solid rgba(88,101,242,.5);background:rgba(88,101,242,.3);color:#eef0ff;font:700 .8rem var(--display);cursor:pointer;transition:background .18s ease}
 .pxw-b:hover{background:rgba(88,101,242,.5)}
-#pxc{width:min(42%,300px);aspect-ratio:2/1;height:auto;display:block;border-radius:8px;background:#0b0f18;border:1px solid var(--ln2);image-rendering:pixelated;flex:0 0 auto}
-@media(max-width:820px){.pxw{flex-direction:column;align-items:stretch}#pxc{width:100%;max-width:300px;align-self:center}}
+.pxvp{position:relative;width:100%;height:clamp(320px,58vh,640px);border-radius:var(--r2);border:1px solid var(--ln);overflow:hidden;background:#0a0f1a;box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
+#pxc{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+.pxco{position:absolute;left:.7rem;bottom:.7rem;padding:.25rem .6rem;border-radius:8px;background:rgba(8,12,20,.85);border:1px solid var(--ln2);font-family:var(--mono);font-size:.68rem;color:#dbe7ff;pointer-events:none}
+.pxctl{position:absolute;right:.7rem;bottom:.7rem;display:flex;gap:.4rem}
+.pxctl button{width:34px;height:34px;border-radius:10px;border:1px solid var(--ln2);background:rgba(8,12,20,.85);color:#eaf2ff;font:700 1rem var(--display);cursor:pointer}
+.pxctl button:hover{border-color:rgba(255,255,255,.45)}
+.pxhint{font-family:var(--mono);font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mt);text-align:center}
 
 /* discord community */
 .dc-sec{width:100%;display:flex;justify-content:center}
@@ -451,8 +456,8 @@ footer a:hover{color:var(--accent)}
 }
 @media(max-width:820px){
   header{flex-wrap:wrap;row-gap:.55rem;gap:.6rem;padding:.7rem var(--px)}
-  .tabs{order:3;width:100%;justify-content:center}
-  .tab{padding:.45rem .9rem;font-size:.8rem}
+  .tabs{order:3;width:100%;justify-content:center;flex-wrap:wrap}
+  .tab{padding:.45rem .7rem;font-size:.78rem}
   .lr{display:none}
   .pv-head{padding-top:8.2rem}
   #pvHome .art{height:46%}
@@ -497,6 +502,7 @@ footer a:hover{color:var(--accent)}
     <button class="tab" type="button" data-pv="pvCommunity">Community</button>
     <button class="tab" type="button" data-pv="pvLb">Leaderboard</button>
     <button class="tab" type="button" data-pv="pvUsers">Users</button>
+    <button class="tab" type="button" data-pv="pvPx">Pixel Wall</button>
     <button class="tab" type="button" data-pv="pvSettings">Settings</button>
     <span class="lr" aria-hidden="true">R1</span>
   </nav>
@@ -509,14 +515,6 @@ footer a:hover{color:var(--accent)}
   <section class="pv active" id="pvHome">
     <div class="art"></div>
     <div class="sheet">
-      <div class="pxw">
-        <div class="pxw-i">
-          <div class="pxw-t">Pixel Wall</div>
-          <div class="pxw-d"><b>1 pixel = ₹1 or $0.01</b> · Talk in our Discord server to buy pixels.</div>
-          <button class="pxw-b" id="pxBuy" type="button">Buy on Discord</button>
-        </div>
-        <canvas id="pxc" width="384" height="192" aria-label="Playlu pixel wall"></canvas>
-      </div>
       <div class="details">
         <div class="left">
           <div id="greet" class="greet" hidden></div>
@@ -530,6 +528,23 @@ footer a:hover{color:var(--accent)}
           <button class="start" id="pb" type="button"><svg class="g blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Start game</button>
         </div>
         <div id="homeStats" class="cards"></div>
+      </div>
+    </div>
+  </section>
+  <section class="pv" id="pvPx">
+    <div class="pv-head">Pixel Wall</div>
+    <div class="pv-body">
+      <div class="pxwrap">
+        <div class="pxbar">
+          <div class="pxinfo"><b>1 pixel = ₹1 or $0.01</b><span>Talk in our Discord server to buy pixels.</span></div>
+          <button class="pxw-b" id="pxBuy" type="button">Buy on Discord</button>
+        </div>
+        <div class="pxvp">
+          <canvas id="pxc" aria-label="Playlu pixel wall"></canvas>
+          <div class="pxco" id="pxco">0, 0</div>
+          <div class="pxctl"><button id="pxIn" type="button" aria-label="Zoom in">+</button><button id="pxOut" type="button" aria-label="Zoom out">−</button><button id="pxCen" type="button" aria-label="Back to 0, 0">◎</button></div>
+        </div>
+        <div class="pxhint">Drag to move · Scroll or + − to zoom</div>
       </div>
     </div>
   </section>
@@ -666,6 +681,6 @@ footer a:hover{color:var(--accent)}
 </script>
 <script src="/fx.js?v=14" defer></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="/c.js?v=60"></script>
+<script type="module" src="/c.js?v=61"></script>
 </body>
 </html>
