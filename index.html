@@ -466,7 +466,7 @@ footer a:hover{color:var(--accent)}
 }
 </style>
 </head>
-<body>
+<body class="pad-off">
 <div id="boot" aria-hidden="true">
   <div class="boot-fluid"><i></i><i></i><i></i><i></i><span class="boot-sheen"></span></div>
   <div class="boot-inner">
@@ -573,7 +573,7 @@ footer a:hover{color:var(--accent)}
         </div>
         <div class="card" id="padCard">
           <div class="bl"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="12" rx="5"/><path d="M7 11v4M5 13h4M16 12h.01M19 14h.01"/></svg>Controller</div>
-          <div class="padrow"><div><strong>Playlu 3D controller</strong><small>Show the 3D controller. The keyboard still works when it is off.</small></div><button class="ob" id="padTog" type="button" aria-pressed="true">Enabled</button></div>
+          <div class="padrow"><div><strong>Playlu 3D controller</strong><small>Show the 3D controller. The keyboard still works when it is off.</small></div><button class="ob" id="padTog" type="button" aria-pressed="false">Disabled</button></div>
           <div class="padrow"><div><strong>Controller size</strong><small>Change the size of the 3D controller on this device.</small></div><span class="padval" id="padSizeV">100%</span></div>
           <input id="padSize" type="range" min="60" max="150" step="5" value="100" aria-label="Controller size"/>
         </div>
@@ -647,6 +647,6 @@ footer a:hover{color:var(--accent)}
 </script>
 <script src="/fx.js?v=14" defer></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="/c.js?v=57"></script>
+<script type="module" src="/c.js?v=58"></script>
 </body>
 </html>

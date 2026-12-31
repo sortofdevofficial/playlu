@@ -131,7 +131,7 @@ padLoop();
 const padEl=document.getElementById("pad3d"),playMode=()=>document.body.classList.contains("play");
 const sfxCall=n=>{const s=window.playluSfx;if(s&&s[n])s[n]()};
 // Settings switch: players can hide the 3D controller on this device.
-const PADKEY="playlu_pad",padOn=()=>localStorage.getItem(PADKEY)!=="0";
+const PADKEY="playlu_pad",padOn=()=>localStorage.getItem(PADKEY)==="1";
 const applyPad=()=>{const on=padOn();document.body.classList.toggle("pad-off",!on);const b=document.getElementById("padTog");if(b){b.textContent=on?"Enabled":"Disabled";b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))}};
 const padTogEl=document.getElementById("padTog");if(padTogEl)padTogEl.onclick=()=>{localStorage.setItem(PADKEY,padOn()?"0":"1");applyPad();sfxCall("tick")};
 applyPad();
