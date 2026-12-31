@@ -85,6 +85,11 @@ const SCHEMA = `
     y INTEGER NOT NULL,
     c INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS asess (
+    t TEXT PRIMARY KEY,
+    u INTEGER NOT NULL,
+    x INTEGER NOT NULL
+  );
 `;
 const q1 = (sql, ...p) => db.prepare(sql).get(...p);
 const qa = (sql, ...p) => db.prepare(sql).all(...p);
@@ -143,6 +148,20 @@ const userById = (id) => { const n = Number(id); return Number.isInteger(n) && n
 const userByEmail = (e) => q1("SELECT * FROM users WHERE e = ?", encE(e));
 const nameTaken = (name, id) => !!q1("SELECT i FROM users WHERE lower(u) = lower(?) AND i != ?", name, id);
 const isAdminEmail = (e) => e === encE(ADMIN_EMAIL);
+// Admin page sign-in on the data host: an HttpOnly cookie with a random token saved in asess.
+// This works without an IP match and without the site headers (the admin page is another origin).
+const admTok = (req) => {
+  const m = String(req.headers.cookie || "").match(/(?:^|;\s*)pladm=([a-f0-9]{64})/);
+  return m ? m[1] : "";
+};
+const admCookie = (req) => {
+  const tk = admTok(req);
+  if (!tk) return undefined;
+  const s = q1("SELECT u, x FROM asess WHERE t = ?", tk);
+  if (!s || s.x < now()) return undefined;
+  const r = userById(s.u);
+  return r && isAdminEmail(r.e) ? r : undefined;
+};
 
 // Pictures are saved in the users row as data URLs. No image folder is used.
 // Only real JPG, PNG and WebP images work. GIF, video and other files are refused.
@@ -489,9 +508,29 @@ app.put("/api/users/:id", need, (req, res) => {
 // ---- Admin: the ADMIN_EMAIL account (signed in with its Playlu password) can open /admin and edit data. ----
 const isAdmin = (req) => {
   if (ADMIN_KEY && String(req.headers["x-admin-key"] || "") === ADMIN_KEY) return true;
-  const r = devUser(req, req.headers["x-uid"]) || devAdmin(req, req.headers["x-uid"]);
+  const r = admCookie(req) || devUser(req, req.headers["x-uid"]) || devAdmin(req, req.headers["x-uid"]);
   return !!(r && isAdminEmail(r.e));
 };
+
+// Admin sign-in: email and password of the ADMIN_EMAIL account. Sets the pladm cookie for 30 days.
+app.post("/api/admin/login", (req, res) => {
+  const e = encE(req.body?.email || ""), p = String(req.body?.pass || "");
+  const r = userByEmail(e);
+  if (!r || !isAdminEmail(r.e)) return res.status(401).json({ error: "not an admin email" });
+  const [salt, hex] = String(r.h || "").split(":");
+  if (!salt || !hex || !same(hash(p, salt), hex)) return res.status(401).json({ error: "wrong email or password" });
+  const tk = randomBytes(32).toString("hex"), t = now();
+  run("DELETE FROM asess WHERE x < ?", t);
+  run("INSERT INTO asess(t, u, x) VALUES(?,?,?)", tk, r.i, t + 30 * 86400);
+  res.set("Set-Cookie", "pladm=" + tk + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + 30 * 86400);
+  res.json({ ok: 1, i: r.i });
+});
+app.post("/api/admin/logout", (req, res) => {
+  const tk = admTok(req);
+  if (tk) run("DELETE FROM asess WHERE t = ?", tk);
+  res.set("Set-Cookie", "pladm=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+  res.json({ ok: 1 });
+});
 
 app.get("/api/admin/users", (req, res) => {
   if (!isAdmin(req)) return res.status(401).json({ error: "wrong admin key" });
@@ -613,7 +652,7 @@ var esc=function(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){re
 var api=async function(p,o){o=o||{};o.headers={"Content-Type":"application/json","x-uid":T};var r=await fetch(p,o),j=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(j.error||r.status);return j};
 var dt=function(t){return t?new Date(t*1000).toLocaleString():"-"};
 var ago=function(t){if(!t)return "-";var s=Math.floor(Date.now()/1000)-t;if(s<60)return s+"s ago";if(s<3600)return Math.floor(s/60)+"m ago";if(s<86400)return Math.floor(s/3600)+"h ago";return Math.floor(s/86400)+"d ago"};
-function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T}}).catch(function(){}).then(function(){location.reload()})}
+function logout(){fetch("/api/admin/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T}}).catch(function(){}).then(function(){location.reload()})}
 function av(x){if(x.p)return '<img class="av" src="'+esc(x.p)+'">';return '<div class="av">'+esc(String(x.u||"?")[0].toUpperCase())+'</div>'}
 function row(x){
 var on=x.o?" on":"";
@@ -641,7 +680,7 @@ $("#t").innerHTML='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th
 $("#cnt").textContent=list.length+" shown";
 }
 async function load(){st("Loading...");try{var d=await api("/api/admin/users");USERS=d.users||[];draw();st(USERS.length+" users")}catch(e){st(e.message)}pxLoad()}
-async function save(id){var tr=document.getElementById("u"+id);if(!tr)return;var b={u:tr.querySelector(".nm").value.trim(),e:tr.querySelector(".em").value.trim(),b:+tr.querySelector(".px").value||0};var pw=tr.querySelector(".pw").value;if(pw)b.pw=pw;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});await load();st("Saved user #"+id)}catch(e){st(e.message)}}
+async function save(id){var tr=document.getElementById("u"+id);if(!tr)return;var o=USERS.filter(function(y){return y.i===id})[0]||{};var b={b:+tr.querySelector(".px").value||0};var nm=tr.querySelector(".nm").value.trim(),em=tr.querySelector(".em").value.trim();if(nm!==(o.u||""))b.u=nm;if(em!==(o.e||""))b.e=em;var pw=tr.querySelector(".pw").value;if(pw)b.pw=pw;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});await load();st("Saved user #"+id)}catch(e){st(e.message)}}
 async function del(id){if(!confirm("Delete user #"+id+"? This cannot be undone."))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});await load();st("Deleted user #"+id)}catch(e){st(e.message)}}
 var PXC=document.getElementById("pxc"),PXG=PXC.getContext("2d"),PXD=[],PXV=[0,0],C=10,W=48,H=24;
 function pxHex(c){return "#"+("000000"+c.toString(16)).slice(-6)}
@@ -654,15 +693,29 @@ $("#pxx").onchange=$("#pxy").onchange=pxCenter;
 load();
 if(window.EventSource){var es=new EventSource("/api/events"),lt=0;es.onmessage=function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||d.t==="hello")return;var aE=document.activeElement;if(aE&&aE.tagName==="INPUT")return;clearTimeout(lt);lt=setTimeout(load,500)}}
 </script></body></html>`;
+const ADMIN_LOGIN = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playlu Admin Login</title>
+<style>
+body{font:14px system-ui,Segoe UI,Roboto,sans-serif;background:#0e1117;color:#e6e9ef;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}
+form{background:#161b24;border:1px solid #242c3a;border-radius:14px;padding:22px;width:320px}
+h1{font-size:18px;margin:0 0 14px}
+input{width:100%;box-sizing:border-box;font:inherit;color:#e6e9ef;background:#0f141c;border:1px solid #242c3a;border-radius:8px;padding:9px;margin-bottom:10px}
+button{width:100%;font:inherit;cursor:pointer;color:#fff;background:#2563eb;border:0;border-radius:8px;padding:9px}
+#m{color:#fca5a5;font-size:12px;min-height:16px;margin-top:8px}
+</style></head><body>
+<form id="f"><h1>Playlu Admin</h1><input id="e1" type="email" placeholder="Admin email" autocomplete="username"><input id="p1" type="password" placeholder="Password" autocomplete="current-password"><button type="submit">Sign in</button><div id="m"></div></form>
+<script>
+var f=document.getElementById("f");
+f.onsubmit=async function(ev){ev.preventDefault();var m=document.getElementById("m");m.textContent="Signing in...";try{var r=await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:document.getElementById("e1").value.trim(),pass:document.getElementById("p1").value})});var j=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(j.error||r.status);location.reload()}catch(err){m.textContent=err.message}};
+</script></body></html>`;
 app.get("/admin", (req, res) => {
-  // The admin page opens on the data host. Page loads send no headers, so also find the
-  // admin account by the uid in the URL or by this IP (signed in on Playlu from this IP).
+  // The admin page opens on the data host. The admin signs in with email and password (pladm cookie).
+  // Old paths also still work: uid in the URL or a Playlu sign-in from this IP.
   const ip = clientIp(req), uid = req.headers["x-uid"] || req.query.uid;
   const byIp = () => q1("SELECT u.* FROM dev d JOIN users u ON u.i = d.id WHERE d.ip = ? AND u.e = ? ORDER BY d.t DESC, d.i DESC LIMIT 1", ip, encE(ADMIN_EMAIL));
-  const r = devUser(req, uid) || devAdmin(req, uid) || devAdmin(req, 0) || byIp();
+  const r = admCookie(req) || devUser(req, uid) || devAdmin(req, uid) || devAdmin(req, 0) || byIp();
   const adm = r && isAdminEmail(r.e) ? r : byIp();
-  if (!adm) return res.status(404).type("text").send("not found");
-  res.type("html").send(ADMIN_PAGE.replace("__UID__", String(adm.i)));
+  if (!adm) return res.set("Cache-Control", "no-store").type("html").send(ADMIN_LOGIN);
+  res.set("Cache-Control", "no-store").type("html").send(ADMIN_PAGE.replace("__UID__", String(adm.i)));
 });
 
 const port = Number(process.env.PORT) || 9407;
