@@ -542,40 +542,117 @@ app.put("/api/admin/users/:id", (req, res) => {
 });
 
 const ADMIN_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playlu Admin</title>
-<style>body{font:14px system-ui;background:#111;color:#eee;margin:0;padding:20px}input,button{padding:6px 8px;border-radius:6px;border:1px solid #444;background:#1b1b1b;color:#eee;font:inherit}button{cursor:pointer}table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border-bottom:1px solid #333;padding:6px;text-align:left;vertical-align:middle}img{width:36px;height:36px;border-radius:8px;object-fit:cover}.nu,.ne{width:130px}.np{width:110px}.dv{max-width:230px;font-size:12px;color:#bbb}.dv div{margin:2px 0}.dv .on{color:#4ade80}#login input[type=email]{width:230px}#login input[type=password]{width:150px}</style></head><body>
-<h2>Playlu Admin</h2>
-<div id="bar" hidden><button onclick="load()">Refresh</button> <button onclick="logout()">Sign out</button> <span id="st"></span></div>
-<h3 style="margin-top:18px">Pixel wall (infinite)</h3>
-<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
-<canvas id="pxc" width="320" height="160" style="border:1px solid #444;image-rendering:pixelated;cursor:crosshair"></canvas>
-<div><div>X <input id="pxx" type="number" value="0" style="width:70px"> Y <input id="pxy" type="number" value="0" style="width:70px"> Color <input id="pxcl" type="color" value="#ffffff"> Owner id <input id="pxu" type="number" min="0" value="0" style="width:72px"></div>
-<div style="margin-top:8px"><button onclick="pxSet(0)">Place pixel</button> <button onclick="pxSet(-1)">Remove pixel</button></div>
-<div id="pxm" style="margin-top:6px;color:#bbb;font-size:12px"></div>
-<div id="pxl" style="margin-top:8px;font-size:12px;color:#bbb;max-height:160px;overflow:auto"></div></div></div>
-<table id="t"></table>
+<style>
+:root{--bg:#0e1117;--card:#161b24;--line:#242c3a;--txt:#e6e9ef;--mut:#93a0b4;--ok:#4ade80}
+*{box-sizing:border-box}
+body{font:14px system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);margin:0;padding:24px}
+.wrap{max-width:1240px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:22px;margin:0 8px 0 0}
+h2{font-size:15px;margin:0 0 12px;letter-spacing:.3px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:18px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input,button{font:inherit;color:var(--txt);background:#0f141c;border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+input:focus{outline:2px solid #2d64c8}
+button{cursor:pointer;background:#1c2431;border-color:#2c3a50}
+button:hover{background:#243043}
+button.pri{background:#2563eb;border-color:#2563eb}
+button.pri:hover{background:#1d4ed8}
+button.del{background:#3a1a1f;border-color:#5b2730;color:#fca5a5}
+button.del:hover{background:#4a2027}
+.mut{color:var(--mut)}
+#st{color:var(--mut);margin-left:auto}
+.tblwrap{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;min-width:1020px}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #1c2330;vertical-align:middle}
+tr:hover td{background:#131923}
+.av{width:40px;height:40px;border-radius:10px;object-fit:cover;background:#222b3a;display:flex;align-items:center;justify-content:center;font-weight:700;color:#9fb3d1}
+.in{width:150px}.in.sm{width:84px}.in.nm{width:128px}.in.px{width:74px;text-align:right}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3b4658;margin-right:6px}
+.dot.on{background:var(--ok)}
+.dv{max-width:250px;font-size:12px;color:var(--mut)}
+.stats{font-size:12px;color:var(--mut);white-space:nowrap}
+.stats b{color:var(--txt);font-weight:600}
+.acts{white-space:nowrap}
+.pxwrap{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+#pxc{border:1px solid var(--line);border-radius:10px;image-rendering:pixelated;cursor:crosshair;background:#0b0f18;max-width:100%}
+#pxm{min-height:18px;color:var(--mut);font-size:12px;margin-top:8px}
+#pxl{margin-top:8px;font-size:12px;color:var(--mut);max-height:190px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
+#pxl div{padding:2px 0}
+.lab{font-size:12px;color:var(--mut)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:middle;margin-right:4px}
+</style></head><body><div class="wrap">
+<header><h1>Playlu Admin</h1><button onclick="load()">Refresh</button><button onclick="logout()">Sign out</button><span id="st"></span></header>
+
+<div class="card">
+<h2>Users</h2>
+<div class="row"><input id="q" placeholder="Search by id, username or email" style="width:280px" oninput="draw()"><span class="mut" id="cnt"></span></div>
+<div class="tblwrap"><table id="t"></table></div>
+</div>
+
+<div class="card">
+<h2>Pixel wall</h2>
+<div class="pxwrap">
+<canvas id="pxc" width="480" height="240"></canvas>
+<div>
+<div class="row"><span class="lab">X <input id="pxx" type="number" value="0" style="width:78px"></span> <span class="lab">Y <input id="pxy" type="number" value="0" style="width:78px"></span> <span class="lab">Color <input id="pxcl" type="color" value="#ffffff" style="padding:2px;height:34px"></span> <span class="lab">Owner id <input id="pxu" type="number" min="0" value="0" style="width:78px"></span></div>
+<div class="row" style="margin-top:10px"><button class="pri" onclick="pxSet(0)">Place pixel</button><button class="del" onclick="pxSet(-1)">Remove pixel</button></div>
+<div id="pxm"></div>
+<div id="pxl"></div>
+</div>
+</div>
+</div>
+</div>
 <script>
 var $=function(s){return document.querySelector(s)};
 var T="__UID__";
+var USERS=[];
 var st=function(m){$("#st").textContent=m};
-var api=async function(p,o){o=o||{};o.headers={"Content-Type":"application/json","x-uid":T()};var r=await fetch(p,o),j=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(j.error||r.status);return j};
-var a=function(s){return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
+var esc=function(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
+var api=async function(p,o){o=o||{};o.headers={"Content-Type":"application/json","x-uid":T};var r=await fetch(p,o),j=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(j.error||r.status);return j};
 var dt=function(t){return t?new Date(t*1000).toLocaleString():"-"};
-var img=function(p){if(!p)return "";var u=p.indexOf("data:")===0||p.indexOf("http")===0?p:"/"+p.replace(/^\\//,"");return '<img src="'+a(u)+'">'};
-var gs=function(g){g=g&&g["1"];if(!g)return "-";var c=(g.c||{})["1"]||{};return '<div class="dv">Playtime: '+Math.floor(g.p||0)+'s<br>Best time: '+Math.floor(g.s||0)+'s<br>Calcium kills: '+(c.k||0)+'<br>Calcium playtime: '+Math.floor(c.p||0)+'s<br>First played: '+dt(g.j)+'<br>Last played: '+dt(g.l)+'</div>'};
-var devs=function(dv){return dv&&dv.length?'<div class="dv">'+dv.map(function(x,i){return '<div>'+(i+1)+'. <span class="on">'+a(dt(x.t))+'</span> - '+a(x.d||"unknown device")+(x.ip?' - '+a(x.ip):'')+'</div>'}).join("")+'</div>':"-"};
-function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T()}}).catch(function(){}).then(function(){location.reload()})}
-async function edit(id){var tr=$("#u"+id),b={u:tr.querySelector(".nu").value.trim(),e:tr.querySelector(".ne").value.trim(),i:tr.querySelector(".ni").value.trim()},np=tr.querySelector(".np").value;b.b=+tr.querySelector(".nb").value||0;if(np)b.pw=np;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});st("Saved #"+id);load()}catch(e){st(e.message)}}
-async function del(id){if(!confirm("Delete user #"+id+"?"))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});st("Deleted #"+id);load()}catch(e){st(e.message)}}
-async function load(){st("Loading...");try{var d=await api("/api/admin/users"),h='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>Picture URL / data</th><th>New password</th><th>Pixels</th><th>Saved devices (device and IP)</th><th>Bonkly stats</th><th></th></tr>';$("#t").innerHTML=h+d.users.map(function(x){return '<tr id="u'+x.i+'"><td>'+x.i+'</td><td>'+img(x.p)+'</td><td><input class="nu" value="'+a(x.u)+'"></td><td><input class="ne" value="'+a(x.e)+'"></td><td><input class="ni" value="'+a(x.p)+'"></td><td><input class="np" type="password" placeholder="keep"></td><td><input class=\"nb\" type=\"number\" min=\"0\" value=\"'+(x.b||0)+'\" style=\"width:60px\"></td><td>'+devs(x.dv)+'</td><td>'+gs(x.g)+'</td><td><button onclick="edit(\\''+x.i+'\\')">Save</button> <button onclick="del(\\''+x.i+'\\')">Delete</button></td></tr>'}).join("");st(d.users.length+" users")}catch(e){st(e.message)}pxLoad()}
-var PXC=document.getElementById("pxc"),PXG=PXC.getContext("2d"),PXD=[],PXV=[0,0];
-function pxDraw(){var ox=PXV[0]-16,oy=PXV[1]-8;PXG.fillStyle="#0b0f18";PXG.fillRect(0,0,320,160);PXD.forEach(function(p){var sx=(p.x-ox)*10,sy=(p.y-oy)*10;if(sx<-10||sy<-10||sx>320||sy>160)return;PXG.fillStyle="#"+("000000"+p.c.toString(16)).slice(-6);PXG.fillRect(sx,sy,10,10)});PXG.strokeStyle="rgba(255,255,255,.08)";PXG.beginPath();for(var i=1;i<32;i++){PXG.moveTo(i*10+.5,0);PXG.lineTo(i*10+.5,160)}for(var j=1;j<16;j++){PXG.moveTo(0,j*10+.5);PXG.lineTo(320,j*10+.5)}PXG.stroke()}
+var ago=function(t){if(!t)return "-";var s=Math.floor(Date.now()/1000)-t;if(s<60)return s+"s ago";if(s<3600)return Math.floor(s/60)+"m ago";if(s<86400)return Math.floor(s/3600)+"h ago";return Math.floor(s/86400)+"d ago"};
+function logout(){fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json","x-uid":T}}).catch(function(){}).then(function(){location.reload()})}
+function av(x){if(x.p)return '<img class="av" src="'+esc(x.p)+'">';return '<div class="av">'+esc(String(x.u||"?")[0].toUpperCase())+'</div>'}
+function row(x){
+var on=x.o?" on":"";
+var dev=(x.dv&&x.dv.length)?'<div class="dv">'+x.dv.map(function(d,i){return '<div>'+(i+1)+'. '+esc(d.d||"unknown device")+(d.ip?' / '+esc(d.ip):'')+' <span class="mut">'+esc(dt(d.t))+'</span></div>'}).join("")+'</div>':'-';
+var g=x.g&&x.g["1"];
+var gs=g?('<div class="stats"><b>'+Math.floor(g.p||0)+'s</b> play<br><b>'+Math.floor(g.s||0)+'s</b> best<br><b>'+(((g.c||{})["1"]||{}).k||0)+'</b> kills</div>'):'<span class="mut">-</span>';
+return '<tr id="u'+x.i+'">'
++'<td>'+x.i+'</td>'
++'<td>'+av(x)+'</td>'
++'<td><input class="in nm" value="'+esc(x.u)+'" placeholder="username"></td>'
++'<td><input class="in em" value="'+esc(x.e)+'" placeholder="email"></td>'
++'<td><input class="in sm pw" type="password" placeholder="keep" title="New password. Empty = no change."></td>'
++'<td><input class="in px" type="number" min="0" value="'+(x.b||0)+'"></td>'
++'<td class="mut">'+esc(dt(x.j))+'</td>'
++'<td><span class="dot'+on+'"></span>'+esc(ago(x.l))+'</td>'
++'<td>'+dev+'</td>'
++'<td>'+gs+'</td>'
++'<td class="acts"><button class="pri" onclick="save('+x.i+')">Save</button> <button class="del" onclick="del('+x.i+')">Delete</button></td>'
++'</tr>';
+}
+function draw(){
+var qv=($("#q").value||"").trim().toLowerCase();
+var list=USERS.filter(function(x){if(!qv)return true;return String(x.i)===qv||String(x.u||"").toLowerCase().indexOf(qv)>=0||String(x.e||"").toLowerCase().indexOf(qv)>=0});
+$("#t").innerHTML='<tr><th>ID</th><th>Picture</th><th>Username</th><th>Email</th><th>New password</th><th>Pixels</th><th>Joined</th><th>Last seen</th><th>Saved devices</th><th>Bonkly</th><th></th></tr>'+(list.map(row).join("")||'<tr><td colspan="11" class="mut">No users.</td></tr>');
+$("#cnt").textContent=list.length+" shown";
+}
+async function load(){st("Loading...");try{var d=await api("/api/admin/users");USERS=d.users||[];draw();st(USERS.length+" users")}catch(e){st(e.message)}pxLoad()}
+async function save(id){var tr=document.getElementById("u"+id);if(!tr)return;var b={u:tr.querySelector(".nm").value.trim(),e:tr.querySelector(".em").value.trim(),b:+tr.querySelector(".px").value||0};var pw=tr.querySelector(".pw").value;if(pw)b.pw=pw;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify(b)});await load();st("Saved user #"+id)}catch(e){st(e.message)}}
+async function del(id){if(!confirm("Delete user #"+id+"? This cannot be undone."))return;try{await api("/api/admin/users/"+id,{method:"PUT",body:JSON.stringify({del:1})});await load();st("Deleted user #"+id)}catch(e){st(e.message)}}
+var PXC=document.getElementById("pxc"),PXG=PXC.getContext("2d"),PXD=[],PXV=[0,0],C=10,W=48,H=24;
+function pxHex(c){return "#"+("000000"+c.toString(16)).slice(-6)}
+function pxDraw(){var ox=PXV[0]-W/2,oy=PXV[1]-H/2;PXG.fillStyle="#0b0f18";PXG.fillRect(0,0,W*C,H*C);PXD.forEach(function(p){var sx=(p.x-ox)*C,sy=(p.y-oy)*C;if(sx<0||sy<0||sx>=W*C||sy>=H*C)return;PXG.fillStyle=pxHex(p.c);PXG.fillRect(sx,sy,C,C)});PXG.strokeStyle="rgba(255,255,255,.07)";PXG.beginPath();for(var i=1;i<W;i++){PXG.moveTo(i*C+.5,0);PXG.lineTo(i*C+.5,H*C)}for(var j=1;j<H;j++){PXG.moveTo(0,j*C+.5);PXG.lineTo(W*C,j*C+.5)}PXG.stroke()}
 function pxCenter(){PXV=[+$("#pxx").value||0,+$("#pxy").value||0];pxDraw()}
-function pxLoad(){api("/api/admin/px").then(function(d){PXD=d.p||[];pxDraw();$("#pxl").innerHTML=(d.l||[]).map(function(x){return '<div>'+(x.t?new Date(x.t*1000).toLocaleString():"-")+' - ('+x.x+','+x.y+') - '+(x.c<0?"removed":"#"+("000000"+x.c.toString(16)).slice(-6))+' - by #'+x.u+(x.c<0?"":" - owner #"+x.o)+'</div>'}).join("")||"No changes yet."}).catch(function(e){$("#pxm").textContent=e.message})}
-PXC.onclick=function(e){var r=PXC.getBoundingClientRect(),x=PXV[0]-16+Math.floor((e.clientX-r.left)/r.width*32),y=PXV[1]-8+Math.floor((e.clientY-r.top)/r.height*16);$("#pxx").value=x;$("#pxy").value=y;$("#pxm").textContent="Picked "+x+","+y};
-function pxSet(c){var x=+$("#pxx").value,y=+$("#pxy").value,u=+$("#pxu").value||0;api("/api/admin/px",{method:"POST",body:JSON.stringify({x:x,y:y,c:c<0?-1:parseInt($("#pxcl").value.slice(1),16),u:+T(),o:c<0?0:u})}).then(function(){$("#pxm").textContent=(c<0?"Removed ":"Placed ")+x+","+y;pxLoad()}).catch(function(e){$("#pxm").textContent=e.message})}
+function pxLoad(){api("/api/admin/px").then(function(d){PXD=d.p||[];pxDraw();$("#pxl").innerHTML=(d.l||[]).map(function(x){return '<div><span class="mut">'+(x.t?new Date(x.t*1000).toLocaleString():"-")+'</span> ('+x.x+','+x.y+') '+(x.c<0?'removed':'<span class="sw" style="background:'+pxHex(x.c)+'"></span>'+pxHex(x.c))+' by #'+x.u+(x.c<0?'':' owner #'+x.o)+'</div>'}).join("")||"No changes yet."}).catch(function(e){$("#pxm").textContent=e.message})}
+PXC.onclick=function(e){var r=PXC.getBoundingClientRect(),x=PXV[0]-W/2+Math.floor((e.clientX-r.left)/r.width*W),y=PXV[1]-H/2+Math.floor((e.clientY-r.top)/r.height*H);$("#pxx").value=x;$("#pxy").value=y;$("#pxm").textContent="Picked "+x+", "+y};
+function pxSet(c){var x=+$("#pxx").value,y=+$("#pxy").value,u=+$("#pxu").value||0;api("/api/admin/px",{method:"POST",body:JSON.stringify({x:x,y:y,c:c<0?-1:parseInt($("#pxcl").value.slice(1),16),u:+T,o:c<0?0:u})}).then(function(){$("#pxm").textContent=(c<0?"Removed ":"Placed ")+x+", "+y;pxLoad()}).catch(function(e){$("#pxm").textContent=e.message})}
 $("#pxx").onchange=$("#pxy").onchange=pxCenter;
-$("#bar").hidden=false;load();
-if(window.EventSource){var es=new EventSource("/api/events"),lt=0;es.onmessage=function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||d.t==="hello")return;var a=document.activeElement;if(a&&a.tagName==="INPUT")return;clearTimeout(lt);lt=setTimeout(load,400)}}
+load();
+if(window.EventSource){var es=new EventSource("/api/events"),lt=0;es.onmessage=function(e){var d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||d.t==="hello")return;var aE=document.activeElement;if(aE&&aE.tagName==="INPUT")return;clearTimeout(lt);lt=setTimeout(load,500)}}
 </script></body></html>`;
 app.get("/admin", (req, res) => {
   // The admin page opens on the data host. Page loads send no headers, so also find the
